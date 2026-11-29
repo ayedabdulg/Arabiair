@@ -467,8 +467,8 @@ function InstallmentBadge({ language }: { language: string; kind?: 'flight' | 'h
         <span className={`${chip} border-slate-200 text-slate-800`}>Mastercard</span>
         <span className={`${chip} border-slate-200 text-slate-800`}>{ar ? 'مدى' : 'mada'}</span>
         <span className={`${chip} border-slate-200 text-slate-900`}>Apple Pay</span>
-        <span className={`${chip} border-emerald-300 bg-emerald-100 text-emerald-900`}>{ar ? 'تابي' : 'tabby'}</span>
-        <span className={`${chip} border-pink-200 bg-pink-50 text-pink-800`}>{ar ? 'تمارا' : 'tamara'}</span>
+        <img src="/pay/tabby.png" alt="tabby" width={70} height={28} className="h-7 w-auto" loading="lazy" />
+        <img src="/pay/tamara.png" alt="tamara" width={88} height={28} className="h-7 w-auto" loading="lazy" />
       </div>
     </div>
   );
