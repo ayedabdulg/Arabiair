@@ -445,19 +445,30 @@ function FeaturedHotels({ language, destination, stay }: { language: string; des
   );
 }
 
-function InstallmentBadge({ language, kind = 'flight' }: { language: string; kind?: 'flight' | 'hotel' }) {
+function InstallmentBadge({ language }: { language: string; kind?: 'flight' | 'hotel' }) {
   const ar = language === 'ar';
-  const partners = kind === 'flight' ? (ar ? 'مثل Trip.com وطيران ناس' : 'such as Trip.com and flynas') : (ar ? 'مثل Trip.com' : 'such as Trip.com');
+  const chip = 'inline-flex items-center h-7 px-2.5 rounded-md border bg-white text-[12px] font-extrabold tracking-tight shadow-sm';
   return (
-    <div className="w-full rounded-xl border border-emerald-200 bg-gradient-to-l from-emerald-50 to-teal-50 px-4 py-3 flex items-start gap-3" dir={ar ? 'rtl' : 'ltr'}>
-      <span className="material-symbols-outlined text-emerald-700 text-[24px] shrink-0">credit_card</span>
-      <div className="text-start">
-        <p className="text-sm font-bold text-emerald-900">
-          {ar ? `💳 قسّطها مع تابي أو تمارا لدى شركائنا ${partners}` : `💳 Split it with Tabby or Tamara at partners ${partners}`}
-        </p>
-        <p className="text-xs text-emerald-800/80 mt-0.5">
-          {ar ? 'خيار التقسيط يظهر في صفحة الدفع لدى الشريك عند توفره، وتخضع الموافقة لشروط تابي أو تمارا.' : 'The installment option appears on the partner\'s checkout page when available, subject to Tabby/Tamara approval.'}
-        </p>
+    <div className="w-full rounded-xl border border-emerald-200 bg-gradient-to-l from-emerald-50 to-teal-50 px-4 py-3 flex flex-col gap-2" dir={ar ? 'rtl' : 'ltr'}>
+      <div className="flex items-start gap-3">
+        <span className="material-symbols-outlined text-emerald-700 text-[24px] shrink-0">credit_card</span>
+        <div className="text-start">
+          <p className="text-sm font-bold text-emerald-900">
+            {ar ? 'قسّطها مع تابي أو تمارا عند الحجز عبر Trip.com أو طيران ناس أو الخطوط السعودية' : 'Split it with Tabby or Tamara when booking via Trip.com, flynas or Saudia'}
+          </p>
+          <p className="text-xs text-emerald-800/80 mt-0.5">
+            {ar ? 'الدفع يتم في صفحة الشريك، وخيارات الدفع المتاحة تختلف حسب الشريك، والتقسيط يخضع لموافقة تابي أو تمارا.' : 'Payment happens on the partner\'s site; available methods vary by partner, and installments are subject to Tabby/Tamara approval.'}
+          </p>
+        </div>
+      </div>
+      <div className="flex flex-wrap items-center gap-1.5 ps-9" aria-label={ar ? 'طرق الدفع لدى الشركاء' : 'Payment methods at partners'}>
+        <span className="text-[11px] text-emerald-900/70 me-1">{ar ? 'طرق الدفع لدى شركائنا:' : 'Partner payment methods:'}</span>
+        <span className={`${chip} border-slate-200 text-[#1a1f71]`}>VISA</span>
+        <span className={`${chip} border-slate-200 text-slate-800`}>Mastercard</span>
+        <span className={`${chip} border-slate-200 text-slate-800`}>{ar ? 'مدى' : 'mada'}</span>
+        <span className={`${chip} border-slate-200 text-slate-900`}>Apple Pay</span>
+        <span className={`${chip} border-emerald-300 bg-emerald-100 text-emerald-900`}>{ar ? 'تابي' : 'tabby'}</span>
+        <span className={`${chip} border-pink-200 bg-pink-50 text-pink-800`}>{ar ? 'تمارا' : 'tamara'}</span>
       </div>
     </div>
   );
@@ -1569,7 +1580,6 @@ export default function App() {
                           </span>
                         </div>
 
-                        <InstallmentBadge language={language} kind="hotel" />
                         <HotelBookingPartners language={language} />
                         <KlookTours language={language} city={hotelTabDestKey} />
                         <FeaturedHotels language={language} destination={hotelTabDestKey} stay={{ checkIn: formatDateToYYYYMMDD(hotelTabCheckIn), checkOut: formatDateToYYYYMMDD(hotelTabCheckOut), guests: hotelTabAdults + hotelTabChildren, rooms: hotelTabRooms }} />
@@ -2260,7 +2270,6 @@ export default function App() {
               <p className="text-sm text-[#414753]">ابحث عن أماكن الإقامة. يكتمل الحجز لدى الشريك، وقد يحصل AraboAir على عمولة.</p>
             </div>
 
-            <InstallmentBadge language={language} kind="hotel" />
             <HotelBookingPartners language={language} />
             <KlookTours language={language} city={hotelTabDestKey} />
             <FeaturedHotels language={language} destination={hotelTabDestKey} stay={{ checkIn: formatDateToYYYYMMDD(hotelTabCheckIn), checkOut: formatDateToYYYYMMDD(hotelTabCheckOut), guests: hotelTabAdults + hotelTabChildren, rooms: hotelTabRooms }} />
