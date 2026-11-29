@@ -504,7 +504,7 @@ function HotelBookingPartners({ language }: { language: string }) {
   return (
     <section className="rounded-xl border border-blue-100 bg-blue-50 p-4" aria-label={arabic ? 'شركاء حجز الفنادق' : 'Hotel booking partners'}>
       <h2 className="text-lg font-bold text-slate-900">{arabic ? 'تحقق من أسعار الإقامة لدى شركائنا' : 'Check hotel prices with our partners'}</h2>
-      <p className="mt-1 text-sm text-slate-700">{arabic ? 'اختر الشريك، ثم أدخل الوجهة والتواريخ على موقعه. قد يحصل AraboAir على عمولة من الحجوزات المؤهلة.' : 'Choose a partner and enter your destination and dates on their site. AraboAir may earn a commission on eligible bookings.'}</p>
+      <p className="mt-1 text-sm text-slate-700">{arabic ? 'اختر الشريك، ثم أدخل الوجهة والتواريخ على موقعه.' : 'Choose a partner and enter your destination and dates on their site.'}</p>
       <div className="mt-3 flex flex-wrap gap-2">
         <a href="https://klook.tpx.lu/E5xT8bbg" target="_blank" rel="sponsored noopener noreferrer" className="rounded-lg bg-blue-700 px-4 py-2 text-sm font-bold text-white">{arabic ? 'ابحث عن إقامة على Klook' : 'Find stays on Klook'}</a>
         <a href="https://kkday.tpx.lu/m2W8qULR" target="_blank" rel="sponsored noopener noreferrer" className="rounded-lg border border-blue-700 bg-white px-4 py-2 text-sm font-bold text-blue-800">{arabic ? 'استكشف KKday' : 'Explore KKday'}</a>
@@ -1260,8 +1260,8 @@ export default function App() {
                   </h1>
                   <p className="text-base text-[#414753] font-normal leading-relaxed">
                     {language === 'ar'
-                      ? 'يكتمل الحجز لدى الشريك، وقد يحصل AraboAir على عمولة.'
-                      : 'You book with the partner, and AraboAir may earn a commission.'}
+                      ? 'قارن الأسعار من مئات المواقع واحجز الأرخص.'
+                      : 'Compare prices from hundreds of sites and book the cheapest.'}
                   </p>
                 </div>
 
@@ -2269,7 +2269,7 @@ export default function App() {
                 <span className="material-symbols-outlined text-[24px]">hotel</span>
                 <h1 className="text-2xl md:text-3xl font-bold text-[#151c27]">حجز الفنادق وأماكن الإقامة</h1>
               </div>
-              <p className="text-sm text-[#414753]">ابحث عن أماكن الإقامة. يكتمل الحجز لدى الشريك، وقد يحصل AraboAir على عمولة.</p>
+              <p className="text-sm text-[#414753]">ابحث عن أماكن الإقامة وقارن الأسعار، ويكتمل الحجز لدى الشريك.</p>
             </div>
 
             <HotelBookingPartners language={language} />
