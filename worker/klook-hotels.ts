@@ -49,9 +49,15 @@ export const KLOOK_CITIES: Record<string, string> = {
   marrakesh: '289', marrakech: '289', 'مراكش': '289',
   dammam: '701771', 'الدمام': '701771',
   casablanca: '18433', 'الدار البيضاء': '18433', 'كازابلانكا': '18433',
+  alula: '703413', 'al ula': '703413', 'العلا': '703413',
+  khobar: '703433', 'al khobar': '703433', 'الخبر': '703433',
+  abha: '703442', 'أبها': '703442', 'ابها': '703442',
+  yanbu: '701429', 'ينبع': '701429',
+  cairo: '284', 'القاهرة': '284',
 };
 
 export const KLOOK_CITY_TITLES: Record<string, string> = {
   '701877': 'Mecca', '701873': 'Medina', '701613': 'Jeddah', '701697': 'Riyadh',
   '78': 'Dubai', '186': 'Istanbul', '289': 'Marrakech', '701771': 'Dammam', '18433': 'Casablanca',
+  '703413': 'AlUla', '703433': 'Khobar', '703442': 'Abha', '701429': 'Yanbu', '284': 'Cairo',
 };

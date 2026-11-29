@@ -3033,6 +3033,13 @@ export default function App() {
             <a href="/hotels/dammam/" className="text-[#005ab4] hover:underline">فنادق الدمام</a>
             <a href="/hotels/dubai/" className="text-[#005ab4] hover:underline">فنادق دبي</a>
             <a href="/hotels/casablanca/" className="text-[#005ab4] hover:underline">فنادق الدار البيضاء</a>
+            <a href="/hotels/khobar/" className="text-[#005ab4] hover:underline">فنادق الخبر</a>
+            <a href="/hotels/alula/" className="text-[#005ab4] hover:underline">فنادق العلا</a>
+            <a href="/hotels/abha/" className="text-[#005ab4] hover:underline">فنادق أبها</a>
+            <a href="/hotels/yanbu/" className="text-[#005ab4] hover:underline">فنادق ينبع</a>
+            <a href="/hotels/cairo/" className="text-[#005ab4] hover:underline">فنادق القاهرة</a>
+            <a href="/hotels/istanbul/" className="text-[#005ab4] hover:underline">فنادق إسطنبول</a>
+            <a href="/hotels/marrakech/" className="text-[#005ab4] hover:underline">فنادق مراكش</a>
             <a href="/hotels/" className="text-[#005ab4] hover:underline">كل أدلة الفنادق</a>
           </nav>
           <div className="pt-6 border-t border-[#e2e8f8] flex flex-col md:flex-row items-center justify-between gap-4 text-[#414753] text-xs">
