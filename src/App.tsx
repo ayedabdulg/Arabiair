@@ -1143,11 +1143,12 @@ export default function App() {
           <div className="flex items-center gap-6">
             <div className="flex items-center gap-2 cursor-pointer" onClick={() => setActiveTab('home')}>
               <img
-                alt="AraboAir Logo"
-                className="h-8 w-auto object-contain"
-                src="https://lh3.googleusercontent.com/aida-public/AB6AXuB9VTD7h38kB8TmiR3eIHw3iJBI0xbFWzo4Hawh5TqAI6nHkMC4cP4Yquac2bJw5XN3XA3iEgrewgQK5M9eRfEp8CF2HVzAFHDR5Iz6SjdreKw5I0B3xJHbu6D4O4q6Xib8dhk6wZnMwTdAq3Tyffvq1JQEMHCwyZYtPLQcNlVtkdrmuaEQYbUHGTymF6Jic_DQEYHxEE35rfgfBrH_umFgxDGUp4a_m_ALi4ECXq_gDKQ_owrnLdne"
+                alt="AraboAir"
+                className="h-7 lg:h-9 w-auto object-contain"
+                src="/logo.png"
+                width={230}
+                height={72}
               />
-              <span className="font-bold text-lg text-[#005ab4] tracking-tight">AraboAir</span>
             </div>
             <nav className="hidden lg:flex items-center gap-1">
               {[
@@ -2986,12 +2987,8 @@ export default function App() {
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-8 mb-12">
             <div className="lg:col-span-2 flex flex-col gap-4">
               <div className="flex items-center gap-2">
-                <img
-                  alt="AraboAir Logo"
-                  className="h-7 w-auto object-contain"
-                  src="https://lh3.googleusercontent.com/aida-public/AB6AXuA3YMZGayw-PfsiOkZy_yLC1ESM9StBNSIkJqYN7XI8F_Wa3GxFgP1NQl424dnOfKHphFVRVsBpNUlp5n6rMjojrtByP4YQfOXm_3cEP4XYat_KUP4eoKsxhqR1WfnxrVT5462-RVdPn4nVy-1El23GfrhIMULAVney7eaChwsNrfVEsCEIzZx__SXAx_wtVIqEx54jbzJJ9pZGKoSRKMD3LGSlmEiuof1KdKGoC1ep0Eo5Lz9Nnj2d"
-                />
-                <span className="font-bold text-lg text-[#005ab4]">AraboAir & Partners</span>
+                <img alt="AraboAir" className="h-8 w-auto object-contain" src="/logo.png" width={255} height={80} />
+                <span className="font-bold text-lg text-[#005ab4]">& Partners</span>
               </div>
               <p className="text-sm text-[#414753] max-w-md">
                 منصة ذكاء السفر الفاخر لمنطقة الخليج العربي بالتعاون مع شركائنا المعتمدين (Aviasales و Kiwi.com).
