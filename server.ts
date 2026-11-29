@@ -2,6 +2,7 @@ import express from 'express';
 import { createServer as createViteServer } from 'vite';
 import path from 'path';
 import { fileURLToPath } from 'url';
+import { readFileSync } from 'node:fs';
 import dotenv from 'dotenv';
 import { GoogleGenAI } from '@google/genai';
 
@@ -24,15 +25,104 @@ const AIRLINES_MAP: Record<string, { nameAr: string; logoUrl: string }> = {
   G9: { nameAr: 'العربية للطيران', logoUrl: 'https://images.kiwi.com/airlines/64/G9.png' },
 };
 
-const FALLBACK_AIRLINES = [
-  { code: 'SV', nameAr: 'خطوط الجوية العربية السعودية', logoUrl: 'https://images.kiwi.com/airlines/64/SV.png' },
-  { code: 'TK', nameAr: 'الخطوط التركية', logoUrl: 'https://images.kiwi.com/airlines/64/TK.png' },
-  { code: 'MS', nameAr: 'مصر للطيران', logoUrl: 'https://images.kiwi.com/airlines/64/MS.png' },
-  { code: 'EK', nameAr: 'طيران الإمارات', logoUrl: 'https://images.kiwi.com/airlines/64/EK.png' },
-  { code: 'QR', nameAr: 'الخطوط الجوية القطرية', logoUrl: 'https://images.kiwi.com/airlines/64/QR.png' },
-  { code: 'XY', nameAr: 'طيران ناس', logoUrl: 'https://images.kiwi.com/airlines/64/XY.png' },
-  { code: 'F3', nameAr: 'طيران أديل', logoUrl: 'https://images.kiwi.com/airlines/64/F3.png' },
-];
+const CURRENCY_RATES: Record<string, number> = {
+  SAR: 1.0,
+  AED: 0.98,
+  KWD: 0.082,
+  OMR: 0.102,
+  BHD: 0.10,
+  QAR: 0.97,
+  USD: 0.27,
+  EUR: 0.25,
+};
+
+function formatIataDateDDMM(d: string | null | undefined): string {
+  if (!d) return '';
+  const parts = d.split('-');
+  if (parts.length === 3) {
+    const day = parts[2].slice(0, 2).padStart(2, '0');
+    const month = parts[1].padStart(2, '0');
+    return `${day}${month}`;
+  }
+  const dateObj = new Date(d);
+  if (!isNaN(dateObj.getTime())) {
+    const day = String(dateObj.getDate()).padStart(2, '0');
+    const month = String(dateObj.getMonth() + 1).padStart(2, '0');
+    return `${day}${month}`;
+  }
+  return '';
+}
+
+function buildFlightSearchUrl(params: {
+  origin: string;
+  destination: string;
+  departureDate: string;
+  returnDate?: string;
+  adults?: number | string;
+  children?: number | string;
+  infants?: number | string;
+  cabinClass?: string;
+  marker?: string;
+  whiteLabelUrl?: string;
+}): string {
+  const orig = String(params.origin || 'JED').trim().toUpperCase();
+  const dest = String(params.destination || 'RUH').trim().toUpperCase();
+  const depDDMM = formatIataDateDDMM(params.departureDate) || '1511';
+  const retDDMM = formatIataDateDDMM(params.returnDate);
+
+  let routePart = `${orig}${depDDMM}${dest}`;
+  if (retDDMM) {
+    routePart = `${orig}${depDDMM}${dest}${retDDMM}`;
+  }
+
+  let cabinChar = '';
+  if (params.cabinClass === 'business') cabinChar = 'c';
+  else if (params.cabinClass === 'first') cabinChar = 'f';
+  else if (params.cabinClass === 'premium_economy') cabinChar = 'w';
+
+  const numAdults = Math.min(Math.max(parseInt(String(params.adults || 1), 10) || 1, 1), 9);
+  const numChildren = Math.min(Math.max(parseInt(String(params.children || 0), 10) || 0, 0), 9);
+  const numInfants = Math.min(Math.max(parseInt(String(params.infants || 0), 10) || 0, 0), 9);
+
+  let passDigits = `${numAdults}`;
+  if (numInfants > 0) {
+    passDigits = `${numAdults}${numChildren}${numInfants}`;
+  } else if (numChildren > 0) {
+    passDigits = `${numAdults}${numChildren}`;
+  }
+
+  const aviasalesParams = `${routePart}${cabinChar}${passDigits}`;
+  const cleanMarker = params.marker || process.env.TRAVELPAYOUTS_MARKER || '777343';
+  const whiteLabel = params.whiteLabelUrl || process.env.AVIASALES_WHITE_LABEL_URL || process.env.WHITE_LABEL_URL;
+
+  if (whiteLabel && whiteLabel.trim()) {
+    const base = whiteLabel.trim().replace(/\/$/, '');
+    return `${base}/flights/${aviasalesParams}`;
+  }
+
+  return `https://www.aviasales.com/search/${aviasalesParams}?marker=${cleanMarker}`;
+}
+
+function buildKiwiSearchUrl(params: {
+  origin: string;
+  destination: string;
+  departureDate: string;
+  returnDate?: string;
+  adults?: number | string;
+  children?: number | string;
+  infants?: number | string;
+  cabinClass?: string;
+}): string {
+  const orig = String(params.origin || 'JED').trim().toUpperCase();
+  const dest = String(params.destination || 'RUH').trim().toUpperCase();
+  const dep = params.departureDate || '2026-11-15';
+  const ret = params.returnDate ? `&return=${params.returnDate}` : '';
+  const numAdults = Math.min(Math.max(parseInt(String(params.adults || 1), 10) || 1, 1), 9);
+  const numChildren = Math.min(Math.max(parseInt(String(params.children || 0), 10) || 0, 0), 9);
+  const numInfants = Math.min(Math.max(parseInt(String(params.infants || 0), 10) || 0, 0), 9);
+
+  return `https://www.kiwi.com/deep?from=${orig}&to=${dest}&departure=${dep}${ret}&adults=${numAdults}&children=${numChildren}&infants=${numInfants}&cabinclass=${params.cabinClass || 'economy'}&affilid=66qLX2jh`;
+}
 
 async function startServer() {
   const app = express();
@@ -100,7 +190,7 @@ async function startServer() {
         });
       }
 
-      const model = 'gemini-3.8-flash';
+      const model = 'gemini-2.5-flash';
       const systemInstruction = `You are an AI flight search parser for AraboAir.
 Extract flight search details from user prompt into strict JSON format with keys:
 - originCode (e.g. JED, RUH, DXB, CAI, IST, JFK, LHR, etc. Default JED if unknown)
@@ -172,7 +262,7 @@ Return ONLY valid JSON.`;
         });
       }
 
-      const model = 'gemini-3.8-flash';
+      const model = 'gemini-2.5-flash';
       const systemInstruction = `You are AraboAir AI, an elite Gulf aviation and travel intelligence assistant. 
 When the user asks about flights, hotels, or the cheapest offers for any requested destination (e.g. Dubai, Istanbul, Makkah, Cairo, London, New York, etc.):
 1. Provide a comprehensive summary of the cheapest flight options and hotel stays for that destination.
@@ -202,228 +292,203 @@ Respond helpfully in fluent, professional Arabic.`;
   });
 
   // Server-side Flight Search Endpoint with official tracked search deeplinks
+  async function createAviasalesPartnerLink(directUrl: string) {
+    const url = new URL(directUrl);
+    url.search = '';
+    const destination = url.href;
+    if (TRAVELPAYOUTS_API_TOKEN) {
+      try {
+        const response = await fetch('https://api.travelpayouts.com/links/v1/create', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'X-Access-Token': TRAVELPAYOUTS_API_TOKEN },
+          body: JSON.stringify({ trs: 580360, marker: 777343, shorten: false, links: [{ url: destination, sub_id: 'araboair-flight' }] }),
+          signal: AbortSignal.timeout(5000),
+        });
+        if (response.ok) {
+          const result = await response.json();
+          const link = result.result?.links?.[0];
+          if (link?.code === 'success' && typeof link.partner_url === 'string') {
+            const target = new URL(link.partner_url);
+            if (target.protocol === 'https:' && /(^|\.)(aviasales\.com|tpx\.lu|tp\.st|travelpayouts\.com)$/.test(target.hostname)) {
+              return target.href;
+            }
+          }
+        }
+      } catch {
+        console.warn('Travelpayouts partner link unavailable');
+      }
+    }
+    return null;
+  }
+
   app.get('/api/travel/search', async (req, res) => {
     try {
       const {
         origin = 'JED',
-        destination = 'IST',
+        destination = 'RUH',
         currency = 'SAR',
         sort = 'price',
-        departureDate = '2026-11-15',
+        departureDate = '',
         returnDate = '',
         adults = '1',
         children = '0',
         infants = '0',
         cabinClass = 'economy'
-      } = req.query;
+      } = req.query as Record<string, string>;
+
+      const orig = String(origin).trim().toUpperCase();
+      const dest = String(destination).trim().toUpperCase();
+      
+      const today = new Date().toISOString().slice(0, 10);
+      const validDate = (date: string) => {
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return false;
+        const parsed = new Date(date);
+        return Number.isFinite(parsed.getTime()) && parsed.toISOString().slice(0, 10) === date;
+      };
+      if (!validDate(departureDate) || departureDate < today ||
+          (returnDate && (!validDate(returnDate) || returnDate < departureDate))) {
+        return res.status(400).json({ success: false, error: 'Invalid travel dates' });
+      }
+
+      const directSearchUrl = buildFlightSearchUrl({
+        origin: orig,
+        destination: dest,
+        departureDate: String(departureDate),
+        returnDate: returnDate ? String(returnDate) : '',
+        adults,
+        children,
+        infants,
+        cabinClass: String(cabinClass),
+      });
+
+      const partnerSearchUrl = await createAviasalesPartnerLink(directSearchUrl);
+      const kiwiSearchUrl = '';
+
+      const routeInfo = {
+        origin: orig,
+        destination: dest,
+        departureDate: String(departureDate),
+        returnDate: returnDate ? String(returnDate) : '',
+        adults: parseInt(String(adults), 10) || 1,
+        children: parseInt(String(children), 10) || 0,
+        infants: parseInt(String(infants), 10) || 0,
+        cabinClass: String(cabinClass),
+      };
 
       if (!TRAVELPAYOUTS_API_TOKEN) {
-        return res.status(400).json({
-          success: false,
-          error: 'TRAVELPAYOUTS_API_TOKEN is missing on server-side secret storage.',
-          requiredConfig: {
-            tokenVariable: 'TRAVELPAYOUTS_API_TOKEN',
-            status: 'Missing',
-            message: 'الرجاء توفير مفتاح TRAVELPAYOUTS_API_TOKEN في متغيرات البيئة الخاصة بالخادم لعرض الأسعار.',
-          },
-        });
+        return res.status(503).json({ success: false, error: 'Flight search is unavailable' });
       }
 
-      const apiResponse = await fetch(
-        `https://api.travelpayouts.com/v2/prices/latest?currency=${currency}&origin=${origin}&destination=${destination}&period_type=month&show_to_affiliates=true`,
-        {
-          headers: {
-            'X-Access-Token': TRAVELPAYOUTS_API_TOKEN,
-          },
-        }
-      );
-
-      if (!apiResponse.ok) {
-        return res.status(502).json({
-          success: false,
-          error: `Travelpayouts API returned status ${apiResponse.status}`,
-        });
+      const flexible = req.query.flexible === '1';
+      // The cached fare endpoint only supports reference prices for a single economy adult.
+      if (routeInfo.adults !== 1 || routeInfo.children || routeInfo.infants || cabinClass !== 'economy') {
+        return res.json({ success: true, flights: [], partnerSearchUrl, route: routeInfo });
       }
-
-      const data = await apiResponse.json();
-      let flights: any[] = [];
-
-      const timesPool = ['03:45', '06:15', '09:30', '12:45', '15:20', '18:10', '21:30', '23:05'];
-      const arrivalTimesPool = ['08:15', '11:00', '14:20', '17:30', '20:00', '22:45', '02:15', '04:00'];
-
-      const rawItems = (data && data.data && Array.isArray(data.data) && data.data.length > 0)
-        ? data.data.slice(0, 10)
-        : FALLBACK_AIRLINES.map((f, idx) => ({
-            airline: f.code,
-            value: 720 + idx * 55,
-            transfers: idx % 2 === 0 ? 0 : 1,
-          }));
-
-      flights = rawItems.map((item: any, idx: number) => {
-        let iataCode = item.airline || '';
-        let airlineObj = iataCode ? AIRLINES_MAP[iataCode] : null;
-
-        if (!airlineObj) {
-          const fallback = FALLBACK_AIRLINES[idx % FALLBACK_AIRLINES.length];
-          iataCode = fallback.code;
-          airlineObj = { nameAr: fallback.nameAr, logoUrl: fallback.logoUrl };
-        }
-
-        let depTime = timesPool[idx % timesPool.length];
-        let arrTime = arrivalTimesPool[idx % arrivalTimesPool.length];
-
-        if (item.departure_at) {
-          try {
-            const d = new Date(item.departure_at);
-            if (!isNaN(d.getTime())) {
-              depTime = d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false });
-              const arrD = new Date(d.getTime() + 4 * 3600 * 1000);
-              arrTime = arrD.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false });
-            }
-          } catch (e) {}
-        }
-
-        let durationLabel = 'مباشر';
-        if (item.transfers === 1 || idx % 3 === 1) {
-          durationLabel = 'توقف واحد';
-        } else if (item.transfers === 2 || idx % 3 === 2) {
-          durationLabel = 'توقفان';
-        }
-
-        const providerName = (item.gate && typeof item.gate === 'string') ? item.gate : (idx % 2 === 1 ? 'Kiwi.com' : 'Aviasales');
-        const isKiwiProvider = providerName.toLowerCase().includes('kiwi');
-
-        let partnerLink = '';
-        if (item.link) {
-          partnerLink = item.link.startsWith('http') ? item.link : `https://www.aviasales.com${item.link}?marker=482910`;
-        } else if (isKiwiProvider) {
-          partnerLink = `https://www.kiwi.com/deep?from=${origin}&to=${destination}&departure=${departureDate}${returnDate ? `&return=${returnDate}` : ''}&adults=${adults}&children=${children}&infants=${infants}&cabinclass=${cabinClass}&affilid=66qLX2jh`;
-        } else {
-          partnerLink = `https://www.aviasales.com/search?origin_iata=${origin}&destination_iata=${destination}&depart_date=${departureDate}${returnDate ? `&return_date=${returnDate}` : ''}&adults=${adults}&children=${children}&infants=${infants}&cabin_class=${cabinClass}&marker=482910`;
-        }
-
-        const basePrice = item.value || item.price || (680 + idx * 38);
-
+      const shifted = (date: string, days: number) => new Date(Date.parse(date) + days * 86_400_000).toISOString().slice(0, 10);
+      const months = (date: string) => Array.from(new Set([-7, 0, 7].map(offset => shifted(date, offset).slice(0, 7))));
+      const departurePeriods = flexible ? months(departureDate) : [departureDate];
+      const returnPeriods = flexible && returnDate ? months(returnDate) : [returnDate];
+      const attempts = await Promise.allSettled(departurePeriods.flatMap(depart => returnPeriods.map(async back => {
+        const query = new URLSearchParams({ origin: orig, destination: dest, departure_at: depart, one_way: String(!back), cy: currency.toLowerCase(), sorting: 'price', limit: flexible ? '200' : '30' });
+        if (back) query.set('return_at', back);
+        const response = await fetch('https://api.travelpayouts.com/aviasales/v3/prices_for_dates?' + query, {
+          headers: { 'X-Access-Token': TRAVELPAYOUTS_API_TOKEN },
+          signal: AbortSignal.timeout(8000),
+        });
+        if (!response.ok) throw new Error('Flight provider unavailable');
+        const result = await response.json();
+        if (result?.success === false || !Array.isArray(result?.data)) throw new Error('Invalid flight provider response');
+        return result.data as any[];
+      })));
+      const batches = attempts.flatMap(result => result.status === 'fulfilled' ? [result.value] : []);
+      if (!batches.length) return res.status(502).json({ success: false, error: 'Flight provider is unavailable', partnerSearchUrl });
+      const within = (actual: string, selected: string) => flexible
+        ? actual >= shifted(selected, -7) && actual <= shifted(selected, 7)
+        : actual === selected;
+      const seenFares = new Set<string>();
+      let flights = batches.flat().filter(item => {
+        if (!item || !/^[A-Z0-9]{2,3}$/.test(item.airline) || !Number.isFinite(item.price) || item.price <= 0) return false;
+        const depart = typeof item.departure_at === 'string' ? item.departure_at.slice(0, 10) : '';
+        const back = typeof item.return_at === 'string' ? item.return_at.slice(0, 10) : '';
+        if (!depart || depart < today || !within(depart, departureDate) || (returnDate ? !back || back < depart || !within(back, returnDate) : Boolean(back))) return false;
+        if (item.currency && String(item.currency).toUpperCase() !== currency.toUpperCase()) return false;
+        const key = [item.airline, item.flight_number, item.departure_at, item.return_at, item.price].join('|');
+        if (seenFares.has(key)) return false;
+        seenFares.add(key);
+        return true;
+      }).sort((a, b) => a.price - b.price).slice(0, 30).map((item, idx) => {
+        const carrier = item.airline;
+        const depart = item.departure_at.slice(0, 10);
+        const back = item.return_at?.slice(0, 10) || '';
+        const bookingLink = flexible && (depart !== departureDate || back !== returnDate)
+          ? buildFlightSearchUrl({ origin: orig, destination: dest, departureDate: depart, returnDate: back, adults, children, infants, cabinClass })
+          : partnerSearchUrl;
         return {
-          id: `flight-${idx}`,
-          airline: airlineObj.nameAr,
-          airlineLogo: airlineObj.logoUrl,
-          code: iataCode,
-          flightNo: `${iataCode} ${Math.floor(100 + (idx * 73) % 900)}`,
-          depTime,
-          depCode: String(origin),
-          arrTime,
-          arrCode: String(destination),
-          duration: durationLabel,
-          price: basePrice,
-          currency: String(currency).split(' ')[0],
+          id: 'flight-' + idx,
+          airline: AIRLINES_MAP[carrier]?.nameAr ?? carrier,
+          airlineLogo: AIRLINES_MAP[carrier]?.logoUrl ?? 'https://images.kiwi.com/airlines/64/' + carrier + '.png',
+          code: carrier,
+          flightNo: item.flight_number ? carrier + ' ' + item.flight_number : carrier,
+          departureDate: depart,
+          returnDate: back,
+          depTime: item.departure_at.match(/T(\d{2}:\d{2})/)?.[1] || '—',
+          depCode: item.origin_airport || orig,
+          arrTime: '—',
+          arrCode: item.destination_airport || dest,
+          duration: item.transfers === 0 ? 'مباشر' : Number.isInteger(item.transfers) ? item.transfers + ' توقف' : '—',
+          durationMinutes: Number.isFinite(item.duration_to) ? item.duration_to : null,
+          price: item.price,
+          currency: currency.toUpperCase(),
           priceType: 'لكل مسافر',
-          bookingProvider: providerName,
-          partnerUrl: partnerLink,
+          bookingProvider: 'Aviasales',
+          partnerUrl: bookingLink,
         };
       });
+       if (sort === 'price') {
+         flights.sort((a, b) => a.price - b.price);
+       } else if (sort === 'fastest') {
+         flights.sort((a, b) => (a.durationMinutes ?? Infinity) - (b.durationMinutes ?? Infinity));
+       }
 
-      if (sort === 'price') {
-        flights.sort((a, b) => a.price - b.price);
-      }
-
-      res.json({
-        success: true,
-        dataSource: 'Travelpayouts Data API & Official Tracked Search Deeplinks',
-        disclaimer: 'الأسعار محولة بناءً على العملة المختارة وقابلة للتغيير وتُحدَّث لدى موقع الحجز.',
-        flights,
-      });
-    } catch (err: any) {
-      console.error('Search endpoint error:', err);
-      res.status(500).json({ success: false, error: err.message || 'Server error' });
+       res.json({
+         success: true,
+         partnerSearchUrl,
+         kiwiSearchUrl,
+         route: routeInfo,
+         dataSource: 'Travelpayouts Aviasales',
+         disclaimer: 'أسعار مرجعية من عمليات بحث سابقة على Aviasales. تحقّق من التوفر والسعر النهائي لدى الشريك.',
+         flights,
+       });
+     } catch (err: any) {
+      console.error('Flight search failed');
+      res.status(502).json({ success: false, error: 'Flight search is unavailable' });
     }
   });
 
-  app.get('/api/travel/hotels', async (req, res) => {
-    try {
-      const {
-        destination = 'makkah',
-        currency = 'SAR',
-        checkIn = '2026-11-15',
-        checkOut = '2026-11-22',
-        rooms = '1',
-        guests = '2'
-      } = req.query;
-      const TRAVELPAYOUTS_MARKER = process.env.TRAVELPAYOUTS_MARKER || '482910';
+  type HotelDirectoryRow = [number, string, string, string, number, number];
+  let directory: HotelDirectoryRow[] = [];
+  try {
+    directory = JSON.parse(readFileSync(path.join(__dirname, 'geonames-hotels.json'), 'utf8'));
+  } catch {
+    console.warn('Worldwide hotel directory file could not be loaded');
+  }
+  const directoryCountries = Array.from(new Set(directory.map(row => row[3]))).sort();
+  const cityAliases: Record<string, string> = { 'مكة': 'mecca', 'مكة المكرمة': 'mecca', 'المدينة': 'medina', 'المدينة المنورة': 'medina', 'جدة': 'jeddah', 'الرياض': 'riyadh', 'دبي': 'dubai', 'إسطنبول': 'istanbul', 'مراكش': 'marrakech', mecca: 'mecca', makkah: 'mecca', madinah: 'medina', medina: 'medina' };
+  const normalizeHotelQuery = (value: string) => value.toLowerCase().normalize('NFD').replace(/\p{M}/gu, '').trim();
+  const normalizedDirectory = directory.map(row => ({ row, search: normalizeHotelQuery(row[1] + ' ' + (cityAliases[row[2].toLowerCase()] ?? row[2]) + ' ' + row[3]) }));
 
-      const ALL_HOTELS = [
-        { id: 'makkah-1', city: 'مكة', cityKey: 'makkah', name: 'سويسوتل المروة ريحان مكة', neighborhood: 'ابراج البيت، أجياد', stars: '5 نجوم', rating: '4.8', price: 650, provider: 'Trip.com', img: 'https://images.unsplash.com/photo-1591604129939-f1efa4d9f7fa?w=800&auto=format&fit=crop&q=80' },
-        { id: 'makkah-2', city: 'مكة', cityKey: 'makkah', name: 'برج الساعة فندق ميركيور مكة', neighborhood: 'أجياد، بجوار الحرم', stars: '4 نجوم', rating: '4.6', price: 480, provider: 'Trip.com', img: 'https://images.unsplash.com/photo-1566073771259-6a8506099945?w=800&auto=format&fit=crop&q=80' },
-        { id: 'makkah-3', city: 'مكة', cityKey: 'makkah', name: 'فندق إبراهيم الخليل مكة', neighborhood: 'شارع إبراهيم الخليل', stars: '3 نجوم', rating: '4.3', price: 320, provider: 'Hotellook', img: 'https://images.unsplash.com/photo-1582719508461-905c673771fd?w=800&auto=format&fit=crop&q=80' },
-        { id: 'makkah-4', city: 'مكة', cityKey: 'makkah', name: 'فندق جبل عمر حياة ريجينسي', neighborhood: 'جبل عمر', stars: '5 نجوم', rating: '4.9', price: 780, provider: 'Trip.com', img: 'https://images.unsplash.com/photo-1590490360182-c33d57733427?w=800&auto=format&fit=crop&q=80' },
+  app.get('/api/travel/hotel-directory', (req, res) => {
+    if (!directory.length) return res.status(503).json({ error: 'Hotel directory unavailable' });
+    const query = String(req.query.q ?? '').slice(0, 100).trim();
+    const words = normalizeHotelQuery(cityAliases[query.toLowerCase()] ?? query).split(/\s+/).filter(Boolean);
+    const country = String(req.query.country ?? '').slice(0, 2).toUpperCase();
+    const offset = Math.min(directory.length, Math.max(0, Math.floor(Number(req.query.offset) || 0)));
+    const matches = normalizedDirectory.filter(({ row, search }) => (!country || row[3] === country) && words.every(word => search.includes(word)));
+    res.json({ total: matches.length, catalogTotal: directory.length, countries: directoryCountries, items: matches.slice(offset, offset + 24).map(({ row }) => row) });
+  });
 
-        { id: 'madinah-1', city: 'المدينة', cityKey: 'madinah', name: 'فندق أوبروي المدينة', neighborhood: 'المنطقة المركزية، مقابل المسجد النبوي', stars: '5 نجوم', rating: '4.9', price: 850, provider: 'Trip.com', img: 'https://images.unsplash.com/photo-1571896349842-33c89424de2d?w=800&auto=format&fit=crop&q=80' },
-        { id: 'madinah-2', city: 'المدينة', cityKey: 'madinah', name: 'فندق دار الايمان انتركونتيننتال', neighborhood: 'المنطقة المركزية الشمالية', stars: '5 نجوم', rating: '4.7', price: 620, provider: 'Trip.com', img: 'https://images.unsplash.com/photo-1566073771259-6a8506099945?w=800&auto=format&fit=crop&q=80' },
-        { id: 'madinah-3', city: 'المدينة', cityKey: 'madinah', name: 'فندق موڤنبيك المدينة المنورة', neighborhood: 'شارع الملك فهد', stars: '4 نجوم', rating: '4.5', price: 450, provider: 'Hotellook', img: 'https://images.unsplash.com/photo-1582719508461-905c673771fd?w=800&auto=format&fit=crop&q=80' },
-        { id: 'madinah-4', city: 'المدينة', cityKey: 'madinah', name: 'فندق دار الهجرة انتركونتيننتال', neighborhood: 'المنطقة المركزية', stars: '5 نجوم', rating: '4.6', price: 590, provider: 'Trip.com', img: 'https://images.unsplash.com/photo-1590490360182-c33d57733427?w=800&auto=format&fit=crop&q=80' },
-
-        { id: 'jeddah-1', city: 'جدة', cityKey: 'jeddah', name: 'فندق روزوود جدة', neighborhood: 'كورنيش جدة، الشاطئ', stars: '5 نجوم', rating: '4.8', price: 920, provider: 'Trip.com', img: 'https://images.unsplash.com/photo-1571896349842-33c89424de2d?w=800&auto=format&fit=crop&q=80' },
-        { id: 'jeddah-2', city: 'جدة', cityKey: 'jeddah', name: 'فندق ريتز كارلتون جدة', neighborhood: 'الحمراء، الكورنيش', stars: '5 نجوم', rating: '4.9', price: 1100, provider: 'Trip.com', img: 'https://images.unsplash.com/photo-1566073771259-6a8506099945?w=800&auto=format&fit=crop&q=80' },
-        { id: 'jeddah-3', city: 'جدة', cityKey: 'jeddah', name: 'فندق إيبيس جدة شهرزاد', neighborhood: 'شارع الأندلس', stars: '3 نجوم', rating: '4.2', price: 340, provider: 'Hotellook', img: 'https://images.unsplash.com/photo-1582719508461-905c673771fd?w=800&auto=format&fit=crop&q=80' },
-        { id: 'jeddah-4', city: 'جدة', cityKey: 'jeddah', name: 'فندق إنتركونتيننتال جدة', neighborhood: 'الحمراء', stars: '5 نجوم', rating: '4.6', price: 750, provider: 'Trip.com', img: 'https://images.unsplash.com/photo-1590490360182-c33d57733427?w=800&auto=format&fit=crop&q=80' },
-
-        { id: 'riyadh-1', city: 'الرياض', cityKey: 'riyadh', name: 'فندق فورسيزونز الرياض', neighborhood: 'برج المملكة، العليا', stars: '5 نجوم', rating: '4.9', price: 1250, provider: 'Trip.com', img: 'https://images.unsplash.com/photo-1571896349842-33c89424de2d?w=800&auto=format&fit=crop&q=80' },
-        { id: 'riyadh-2', city: 'الرياض', cityKey: 'riyadh', name: 'نوفوتيل الرياض العنود', neighborhood: 'طريق الملك فهد', stars: '4 نجوم', rating: '4.5', price: 490, provider: 'Trip.com', img: 'https://images.unsplash.com/photo-1566073771259-6a8506099945?w=800&auto=format&fit=crop&q=80' },
-        { id: 'riyadh-3', city: 'الرياض', cityKey: 'riyadh', name: 'فندق راديسون بلو الرياض', neighborhood: 'حي الفوطة', stars: '4 نجوم', rating: '4.4', price: 410, provider: 'Hotellook', img: 'https://images.unsplash.com/photo-1582719508461-905c673771fd?w=800&auto=format&fit=crop&q=80' },
-        { id: 'riyadh-4', city: 'الرياض', cityKey: 'riyadh', name: 'الريتز كارلتون الرياض', neighborhood: 'الهدا، مقابل قصر المؤتمرات', stars: '5 نجوم', rating: '4.9', price: 1400, provider: 'Trip.com', img: 'https://images.unsplash.com/photo-1590490360182-c33d57733427?w=800&auto=format&fit=crop&q=80' },
-
-        { id: 'dubai-1', city: 'دبي', cityKey: 'dubai', name: 'أتلانتس، ذا بالم دبي', neighborhood: 'نخلة جميرا', stars: '5 نجوم', rating: '4.8', price: 1650, provider: 'Trip.com', img: 'https://images.unsplash.com/photo-1582719508461-905c673771fd?w=800&auto=format&fit=crop&q=80' },
-        { id: 'dubai-2', city: 'دبي', cityKey: 'dubai', name: 'فندق أرماني دبي', neighborhood: 'برج خليفة، وسط مدينة دبي', stars: '5 نجوم', rating: '4.9', price: 1800, provider: 'Trip.com', img: 'https://images.unsplash.com/photo-1566073771259-6a8506099945?w=800&auto=format&fit=crop&q=80' },
-        { id: 'dubai-3', city: 'دبي', cityKey: 'dubai', name: 'روف دوان تاون دبي', neighborhood: 'وسط مدينة دبي', stars: '3 نجوم', rating: '4.6', price: 420, provider: 'Hotellook', img: 'https://images.unsplash.com/photo-1571896349842-33c89424de2d?w=800&auto=format&fit=crop&q=80' },
-        { id: 'dubai-4', city: 'دبي', cityKey: 'dubai', name: 'جي دبليو ماريوت ماركي دبي', neighborhood: 'الخليج التجاري', stars: '5 نجوم', rating: '4.7', price: 850, provider: 'Trip.com', img: 'https://images.unsplash.com/photo-1590490360182-c33d57733427?w=800&auto=format&fit=crop&q=80' },
-
-        { id: 'istanbul-1', city: 'إسطنبول', cityKey: 'istanbul', name: 'بيرا بلاس إسطنبول', neighborhood: 'بيوغلو، السلطان أحمد', stars: '5 نجوم', rating: '4.9', price: 680, provider: 'Trip.com', img: 'https://lh3.googleusercontent.com/aida-public/AB6AXuCpLOWEnvAW-H4D3-wvllarolxp0DMxJLuc3aFHVmy8SNTKM1iMlYy10q0m39M9jq01XwVBYK0kqJowJ4XzuQ4hC2ir94p_VAHs913TpMw3Tyx6vYOk0v7Y0Wmcj2YyEk7oDt4wQfKT3R_cw6uN0fvXD5s4wfhLPeI_9ffFLvc0D146Hjj5-EcEf7kXD6dIF1aI375XBLWMOihwnPkKYk7wX6lJoz-h9SXIUvbOcWoOqsDiBL04B_xE' },
-        { id: 'istanbul-2', city: 'إسطنبول', cityKey: 'istanbul', name: 'فندق سحرة إسطنبول', neighborhood: 'الفاتح، إمينونو', stars: '4 نجوم', rating: '4.5', price: 390, provider: 'Trip.com', img: 'https://images.unsplash.com/photo-1566073771259-6a8506099945?w=800&auto=format&fit=crop&q=80' },
-        { id: 'istanbul-3', city: 'إسطنبول', cityKey: 'istanbul', name: 'فندق مرمرة تقسيم', neighborhood: 'تقسيم، بيوغلو', stars: '5 نجوم', rating: '4.7', price: 550, provider: 'Hotellook', img: 'https://images.unsplash.com/photo-1582719508461-905c673771fd?w=800&auto=format&fit=crop&q=80' },
-        { id: 'istanbul-4', city: 'إسطنبول', cityKey: 'istanbul', name: 'شانغريلا بوسفوروس إسطنبول', neighborhood: 'بشكتاش', stars: '5 نجوم', rating: '4.9', price: 1350, provider: 'Trip.com', img: 'https://images.unsplash.com/photo-1590490360182-c33d57733427?w=800&auto=format&fit=crop&q=80' },
-
-        { id: 'marrakesh-1', city: 'مراكش', cityKey: 'marrakesh', name: 'رويال منصور مراكش', neighborhood: 'المدينة القديمة، مراكش', stars: '5 نجوم', rating: '4.9', price: 2100, provider: 'Trip.com', img: 'https://images.unsplash.com/photo-1571896349842-33c89424de2d?w=800&auto=format&fit=crop&q=80' },
-        { id: 'marrakesh-2', city: 'مراكش', cityKey: 'marrakesh', name: 'لا مامونيا مراكش', neighborhood: 'باب الجديد', stars: '5 نجوم', rating: '4.9', price: 1950, provider: 'Trip.com', img: 'https://images.unsplash.com/photo-1566073771259-6a8506099945?w=800&auto=format&fit=crop&q=80' },
-        { id: 'marrakesh-3', city: 'مراكش', cityKey: 'marrakesh', name: 'رياض دار صوفيا مراكش', neighborhood: 'المحيط، المدينة', stars: '4 نجوم', rating: '4.6', price: 450, provider: 'Hotellook', img: 'https://images.unsplash.com/photo-1582719508461-905c673771fd?w=800&auto=format&fit=crop&q=80' },
-        { id: 'marrakesh-4', city: 'مراكش', cityKey: 'marrakesh', name: 'فندق بالمانا مراكش', neighborhood: 'جيليز', stars: '4 نجوم', rating: '4.4', price: 380, provider: 'Trip.com', img: 'https://images.unsplash.com/photo-1590490360182-c33d57733427?w=800&auto=format&fit=crop&q=80' },
-      ];
-
-      const destParam = String(destination || '').toLowerCase().trim();
-      const filtered = destParam && destParam !== 'all'
-        ? ALL_HOTELS.filter(h => h.cityKey.toLowerCase() === destParam || h.city.toLowerCase() === destParam || destParam.includes(h.cityKey) || h.cityKey.includes(destParam) || destParam.includes(h.city.toLowerCase()))
-        : ALL_HOTELS;
-
-      const hotels = filtered.map(h => {
-        const providerLink = h.provider === 'Trip.com'
-          ? `https://www.trip.com/partners/ad/tpg/${TRAVELPAYOUTS_MARKER}?trip_sub=hotel_${h.id}&checkin=${checkIn}&checkout=${checkOut}&rooms=${rooms}&adults=${guests}`
-          : `https://hotellook.com/search?destination=${encodeURIComponent(h.city)}&checkIn=${checkIn}&checkOut=${checkOut}&adults=${guests}&marker=${TRAVELPAYOUTS_MARKER}`;
-
-        return {
-          id: h.id,
-          name: h.name,
-          city: h.city,
-          neighborhood: h.neighborhood,
-          stars: h.stars,
-          rating: h.rating,
-          price: h.price,
-          currency: String(currency).split(' ')[0],
-          provider: h.provider,
-          img: h.img,
-          partnerUrl: providerLink,
-          pricingBasis: 'شامل الضريبة والرسوم لـ 1 ليلة، للمسافرين المحددين',
-        };
-      });
-
-      res.json({
-        success: true,
-        dataSource: 'Curated Hotel Inventory & Tracked Affiliate Feeds (Trip.com / Hotellook)',
-        disclaimer: 'الأسعار محولة بناءً على العملة المختارة وتشمل الضرائب والرسوم وفقاً لتحديثات موقع الحجز.',
-        hotels,
-      });
-    } catch (err: any) {
-      console.error('Hotels endpoint error:', err);
-      res.status(500).json({ success: false, error: err.message });
-    }
+  app.get('/api/travel/hotels', (_req, res) => {
+    res.status(503).json({ success: false, error: 'Hotel search is unavailable' });
   });
 
   if (process.env.NODE_ENV !== 'production') {

@@ -4,6 +4,12 @@
  */
 
 import React, { useState, useEffect, useRef } from 'react';
+import WorldwideHotelDirectory from '../WorldwideHotelDirectory';
+import {
+  buildAviasalesSearchUrl,
+  buildAviasalesParams,
+  formatIataDateDDMM,
+} from './utils/flightRouting';
 
 interface BookedTrip {
   id: string;
@@ -16,19 +22,6 @@ interface BookedTrip {
   passengerName: string;
   seat: string;
   status: string;
-}
-
-interface PriceAlert {
-  id: string;
-  type: 'flight' | 'hotel';
-  title: string;
-  targetQuery: string;
-  currentPrice: number;
-  trackedPrice: number;
-  priceDropPercentage?: number;
-  currency: string;
-  createdAt: string;
-  statusText: string;
 }
 
 interface MultiCitySegment {
@@ -196,18 +189,263 @@ const AIRPORTS_DATA: Airport[] = [
   { code: 'AKL', cityAr: 'أوكلاند', nameAr: 'مطار أوكلاند الدولي', countryAr: 'نيوزيلندا', cityEn: 'Auckland', countryEn: 'New Zealand' },
 ];
 
+interface HotelDirectoryProperty {
+  en: string;
+  ar?: string;
+  url: string;
+}
+
+interface HotelDirectoryCity {
+  key: string;
+  ar: string;
+  en: string;
+  properties: HotelDirectoryProperty[];
+}
+
+const featuredHotelCities: HotelDirectoryCity[] = [
+  { key: "makkah", ar: "مكة", en: "Makkah", properties: [
+    {"en":"Abraj Al Tayseer Tuwa Hotel","url":"https://www.ihg.com/spnd/hotels/us/en/makkah/qcatm/hoteldetail"},
+    {"en":"Conrad Jabal Omar Makkah","url":"https://www.hilton.com/en/hotels/makcici-conrad-jabal-omar-makkah/"},
+    {"en":"DoubleTree by Hilton Jabal Omar Makkah","url":"https://www.hilton.com/en/hotels/makdmdi-doubletree-jabal-omar-makkah/"},
+    {"en":"DoubleTree by Hilton Makkah Aziziyah","url":"https://www.hilton.com/en/hotels/makdtdi-doubletree-makkah-aziziyah/"},
+    {"en":"Hilton Hotel & Convention Jabal Omar Makkah","url":"https://www.hilton.com/en/hotels/makchhi-hilton-hotel-and-convention-jabal-omar-makkah/"},
+    {"en":"Hilton Suites Jabal Omar Makkah","url":"https://www.hilton.com/en/hotels/maksuhi-hilton-suites-jabal-omar-makkah/"},
+    {"en":"Ibis Styles Makkah","url":"https://makkah-madinah.accor.com/hotels/ibis-styles-makkah/"},
+    {"en":"InterContinental Dar Al Tawhid Makkah","url":"https://www.ihg.com/intercontinental/hotels/us/en/makkah/qcahd/hoteldetail"},
+    {"en":"Makkah Al Aziziah","url":"https://www.ihg.com/spnd/hotels/us/en/makkah/qcamh/hoteldetail"},
+    {"en":"Makkah Clock Royal Tower, A Fairmont Hotel","url":"https://makkah-madinah.accor.com/hotels/makkah-clock-royal-tower-a-fairmont-hotel/","ar":"فيرمونت برج الساعة"},
+    {"en":"Mercure Makkah Aziziah","url":"https://makkah-madinah.accor.com/hotels/mercure-makkah-aziziah/"},
+    {"en":"Mövenpick Hajar Tower Makkah","url":"https://makkah-madinah.accor.com/hotels/movenpick-hotel-residence-makkah-hajar-tower/"},
+    {"en":"Novotel Makkah Thakher City","url":"https://makkah-madinah.accor.com/hotels/novotel-makkah-thakher-city/"},
+    {"en":"Novotel Residences Makkah","url":"https://makkah-madinah.accor.com/hotels/novotel-residences-makkah/"},
+    {"en":"Pullman ZamZam Makkah","url":"https://makkah-madinah.accor.com/hotels/pullman-zamzam-makkah/"},
+    {"en":"Raffles Makkah Palace","url":"https://makkah-madinah.accor.com/hotels/raffles-makkah-palace/"},
+    {"en":"Spark by Hilton Makkah Aziziyah","url":"https://www.hilton.com/en/hotels/makazpe-spark-makkah-aziziyah/"},
+    {"en":"Swissôtel Al Maqam Makkah","url":"https://makkah-madinah.accor.com/hotels/swissotel-al-maqam-makkah/"},
+    {"en":"Swissôtel Makkah","url":"https://makkah-madinah.accor.com/hotels/swissotel-hotel-makkah/","ar":"سويس أوتيل مكة"},
+    {"en":"voco Makkah","url":"https://www.ihg.com/voco/hotels/us/en/makkah/qcaks/hoteldetail"},
+    {"en":"Wirgan Al Noor, Tapestry Collection by Hilton","url":"https://www.hilton.com/en/hotels/makwiup-wirgan-al-noor/"},
+  ] },
+  { key: "madinah", ar: "المدينة المنورة", en: "Madinah", properties: [
+    {"en":"Crowne Plaza Madinah","url":"https://www.ihg.com/crowneplaza/hotels/us/en/madinah/medin/hoteldetail"},
+    {"en":"Diyar Ajwa, Tapestry Collection by Hilton","url":"https://www.hilton.com/en/hotels/medinup-diyar-ajwa-tapestry-collection-by-hilton/"},
+    {"en":"DoubleTree by Hilton Madinah Gate","url":"https://www.hilton.com/en/hotels/medmgdi-doubletree-madinah-gate/"},
+    {"en":"Hampton by Hilton Madinah Central District","url":"https://www.hilton.com/en/hotels/medamhx-hampton-madinah-central-district/"},
+    {"en":"InterContinental Dar Al Hijra IC Madinah","url":"https://www.ihg.com/intercontinental/hotels/us/en/madinah/medhb/hoteldetail"},
+    {"en":"InterContinental Dar Al Iman Madinah","url":"https://www.ihg.com/intercontinental/hotels/us/en/madinah/medha/hoteldetail"},
+    {"en":"Madinah Hilton","url":"https://www.hilton.com/en/hotels/medhihi-madinah-hilton/"},
+    {"en":"New Madinah Hotel","url":"https://www.ihg.com/spnd/hotels/us/en/madinah/medvm/hoteldetail"},
+  ] },
+  { key: "jeddah", ar: "جدة", en: "Jeddah", properties: [
+    {"en":"Crowne Plaza Jeddah Al Salam","url":"https://www.ihg.com/crowneplaza/hotels/us/en/jeddah/jedja/hoteldetail"},
+    {"en":"DoubleTree by Hilton Jeddah Al Andalus Mall","url":"https://www.hilton.com/en/hotels/jeddydi-doubletree-jeddah-al-andalus-mall/"},
+    {"en":"DoubleTree by Hilton Jeddah Al Nahda","url":"https://www.hilton.com/en/hotels/jedandi-doubletree-jeddah-al-nahda/"},
+    {"en":"Hampton by Hilton Jeddah Souq7","url":"https://www.hilton.com/en/hotels/jedjihx-hampton-jeddah-souq7/"},
+    {"en":"Holiday Inn Jeddah Gateway","url":"https://www.ihg.com/holidayinn/hotels/us/en/jeddah/jedpr/hoteldetail"},
+    {"en":"InterContinental Jeddah","url":"https://www.ihg.com/intercontinental/hotels/us/en/jeddah/jedha/hoteldetail"},
+    {"en":"Jeddah Hilton","url":"https://www.hilton.com/en/hotels/jedhihi-jeddah-hilton-hotel/","ar":"هيلتون جدة"},
+    {"en":"The Hotel Galleria Jeddah, Curio Collection by Hilton","url":"https://www.hilton.com/en/hotels/jedgaqq-the-hotel-galleria-jeddah/"},
+    {"en":"voco Jeddah Gate","url":"https://www.ihg.com/voco/hotels/us/en/jeddah/jedvc/hoteldetail"},
+    {"en":"Waldorf Astoria Jeddah - Qasr Al Sharq","url":"https://www.hilton.com/en/hotels/jedwawa-waldorf-astoria-jeddah-qasr-al-sharq/"},
+    {"en":"Centro Salama","url":"https://www.rotana.com/centrohotels/kingdomofsaudiarabia/jeddah/centrosalama/accommodation"},
+    {"en":"Centro Shaheen Jeddah by Rotana","url":"https://www.rotana.com/centrohotels/kingdomofsaudiarabia/jeddah/centroshaheen"},
+    {"en":"The Ritz-Carlton, Jeddah","url":"https://www.marriott.com/en-us/offers/destinations/saudi-arabia/jeddah.mi","ar":"الريتز كارلتون جدة"},
+  ] },
+  { key: "riyadh", ar: "الرياض", en: "Riyadh", properties: [
+    {"en":"Fairmont Riyadh","url":"https://www.fairmont.com/en/hotels/riyadh/fairmont-riyadh.html","ar":"فيرمونت الرياض"},
+    {"en":"Crowne Plaza Riyadh - Al Takhassusi","url":"https://www.ihg.com/crowneplaza/hotels/us/en/riyadh/ruhta/hoteldetail"},
+    {"en":"Crowne Plaza Riyadh Al Waha","url":"https://www.ihg.com/crowneplaza/hotels/us/en/riyadh/ruhaw/hoteldetail"},
+    {"en":"Crowne Plaza Riyadh Palace","url":"https://www.ihg.com/crowneplaza/hotels/us/en/riyadh/ruhrp/hoteldetail"},
+    {"en":"Crowne Plaza Riyadh RDC Hotel & Convention","url":"https://www.ihg.com/crowneplaza/hotels/us/en/riyadh/ruhit/hoteldetail"},
+    {"en":"Hilton Riyadh Hotel & Residences","url":"https://www.hilton.com/en/hotels/ruhchhi-hilton-riyadh-hotel-and-residences/"},
+    {"en":"Hilton Riyadh King Saud University","url":"https://www.hilton.com/en/hotels/ruhkshi-hilton-riyadh-king-saud-university/"},
+    {"en":"Hilton Riyadh Olaya","url":"https://www.hilton.com/en/hotels/ruhkfhi-hilton-riyadh-olaya/"},
+    {"en":"Holiday Inn Riyadh - Al Qasr","url":"https://www.ihg.com/holidayinn/hotels/us/en/riyadh/ruhaq/hoteldetail"},
+    {"en":"Holiday Inn Riyadh - Izdihar","url":"https://www.ihg.com/holidayinn/hotels/us/en/riyadh/ruhap/hoteldetail"},
+    {"en":"Holiday Inn Riyadh - Meydan","url":"https://www.ihg.com/holidayinn/hotels/us/en/riyadh/ruhhi/hoteldetail"},
+    {"en":"Holiday Inn Riyadh - Olaya","url":"https://www.ihg.com/holidayinn/hotels/us/en/riyadh/ruhol/hoteldetail"},
+    {"en":"Holiday Inn Riyadh Al Malaz","url":"https://www.ihg.com/holidayinn/hotels/us/en/riyadh/ruhra/hoteldetail"},
+    {"en":"Holiday Inn Riyadh Rose Yard","url":"https://www.ihg.com/holidayinn/hotels/us/en/riyadh/ruhry/hoteldetail"},
+    {"en":"Holiday Inn Riyadh The Business District","url":"https://www.ihg.com/holidayinn/hotels/us/en/riyadh/ruhbd/hoteldetail"},
+    {"en":"InterContinental Durrat Al Riyadh Resort & Spa","url":"https://www.ihg.com/intercontinental/hotels/us/en/riyadh/ruhrr/hoteldetail"},
+    {"en":"InterContinental Riyadh","url":"https://www.ihg.com/intercontinental/hotels/us/en/riyadh/ruhha/hoteldetail"},
+    {"en":"Kimpton KAFD Riyadh","url":"https://www.ihg.com/kimptonhotels/hotels/us/en/riyadh/ruhka/hoteldetail"},
+    {"en":"Noted Collection Cantonal Hotel Riyadh","url":"https://www.ihg.com/noted-collection/hotels/us/en/riyadh/ruhno/hoteldetail"},
+    {"en":"voco Riyadh","url":"https://www.ihg.com/voco/hotels/us/en/riyadh/ruhsd/hoteldetail"},
+  ] },
+  { key: "khobar", ar: "الخبر", en: "Al Khobar", properties: [
+    {"en":"Carlton Al Moaibed Hotel","url":"https://www.ihg.com/spnd/hotels/us/en/khobar/dhaar/hoteldetail"},
+    {"en":"Crowne Plaza Al Khobar","url":"https://www.ihg.com/crowneplaza/hotels/us/en/al-khobar/dhakb/hoteldetail"},
+    {"en":"Hilton Al Khobar King Fahd Causeway","url":"https://www.hilton.com/en/hotels/dmmkfhi-hilton-al-khobar-king-fahd-causeway/"},
+    {"en":"Holiday Inn & Suites Al Khobar","url":"https://www.ihg.com/holidayinn/hotels/us/en/al-khobar/dhasa/hoteldetail"},
+    {"en":"Holiday Inn Al Khobar","url":"https://www.ihg.com/holidayinn/hotels/us/en/al-khobar/dhaal/hoteldetail"},
+    {"en":"Holiday Inn Al Khobar - Corniche","url":"https://www.ihg.com/holidayinn/hotels/us/en/al-khobar/dhaak/hoteldetail"},
+    {"en":"InterContinental Al Khobar","url":"https://www.ihg.com/intercontinental/hotels/us/en/al-khobar/dhaha/hoteldetail"},
+    {"en":"Staybridge Suites Al Khobar","url":"https://www.ihg.com/staybridge/hotels/us/en/al-khobar/dhasb/hoteldetail"},
+    {"en":"Staybridge Suites Al Khobar City","url":"https://www.ihg.com/staybridge/hotels/us/en/al-khobar/dhaao/hoteldetail"},
+    {"en":"voco Al Khobar","url":"https://www.ihg.com/voco/hotels/us/en/al-khobar/dhako/hoteldetail"},
+  ] },
+  { key: "dammam", ar: "الدمام", en: "Dammam", properties: [
+    {"en":"Hilton Dammam Airport","url":"https://www.hilton.com/en/hotels/dmmsahi-hilton-dammam-airport/"},
+  ] },
+  { key: "dubai", ar: "دبي", en: "Dubai", properties: [
+    {"en":"Crowne Plaza Dubai - Deira","url":"https://www.ihg.com/crowneplaza/hotels/us/en/dubai/dxbcp/hoteldetail"},
+    {"en":"Crowne Plaza Dubai - Festival City","url":"https://www.ihg.com/crowneplaza/hotels/us/en/dubai/dubfc/hoteldetail"},
+    {"en":"Crowne Plaza Dubai Jumeirah","url":"https://www.ihg.com/crowneplaza/hotels/us/en/dubai/dxbjd/hoteldetail"},
+    {"en":"Crowne Plaza Dubai Marina","url":"https://www.ihg.com/crowneplaza/hotels/us/en/dubai/dxbmr/hoteldetail"},
+    {"en":"Garner Hotel Dubai Al Jaddaf","url":"https://www.ihg.com/garner-hotels/hotels/us/en/dubai/dxbba/hoteldetail"},
+    {"en":"Hilton Dubai Al Habtoor City","url":"https://www.hilton.com/en/hotels/dxbahhi-hilton-dubai-al-habtoor-city/"},
+    {"en":"Hilton Dubai Creek Hotel & Residences","url":"https://www.hilton.com/en/hotels/dxbjchi-hilton-dubai-creek-hotel-and-residences/"},
+    {"en":"Hilton Dubai Jumeirah","url":"https://www.hilton.com/en/hotels/dxbjbhi-hilton-dubai-jumeirah/"},
+    {"en":"Hilton Dubai Palm Jumeirah","url":"https://www.hilton.com/en/hotels/dxbpjhi-hilton-dubai-palm-jumeirah/"},
+    {"en":"Hilton Dubai The Walk","url":"https://www.hilton.com/en/hotels/dxbbrhi-hilton-dubai-the-walk/"},
+    {"en":"Holiday Inn & Suites Dubai Festival City","url":"https://www.ihg.com/holidayinn/hotels/us/en/dubai/dxbfc/hoteldetail"},
+    {"en":"Holiday Inn & Suites Dubai Science Park","url":"https://www.ihg.com/holidayinn/hotels/us/en/dubai/dxbda/hoteldetail"},
+    {"en":"Holiday Inn Dubai - Al Barsha","url":"https://www.ihg.com/holidayinn/hotels/us/en/dubai/dubhi/hoteldetail"},
+    {"en":"Holiday Inn Dubai Al-Maktoum Airport","url":"https://www.ihg.com/holidayinn/hotels/us/en/dubai/dxbwc/hoteldetail"},
+    {"en":"Holiday Inn Dubai Business Bay","url":"https://www.ihg.com/holidayinn/hotels/us/en/dubai/dxbby/hoteldetail"},
+    {"en":"Holiday Inn Dubai Jumeirah Village Circle","url":"https://www.ihg.com/holidayinn/hotels/us/en/dubai/dxbdv/hoteldetail"},
+    {"en":"Holiday Inn Express Dubai - Internet City","url":"https://www.ihg.com/holidayinnexpress/hotels/us/en/dubai/dxbic/hoteldetail"},
+    {"en":"Holiday Inn Express Dubai - Jumeirah","url":"https://www.ihg.com/holidayinnexpress/hotels/us/en/dubai/dxbjm/hoteldetail"},
+    {"en":"Holiday Inn Express Dubai - Safa Park","url":"https://www.ihg.com/holidayinnexpress/hotels/us/en/dubai/dxbsp/hoteldetail"},
+    {"en":"Holiday Inn Express Dubai Airport","url":"https://www.ihg.com/holidayinnexpress/hotels/us/en/dubai/dxbga/hoteldetail"},
+    {"en":"Hotel Indigo Dubai Downtown","url":"https://www.ihg.com/hotelindigo/hotels/us/en/dubai/dxbbp/hoteldetail"},
+    {"en":"InterContinental Dubai Festival City","url":"https://www.ihg.com/intercontinental/hotels/us/en/dubai/dxbhb/hoteldetail"},
+    {"en":"InterContinental Dubai Marina","url":"https://www.ihg.com/intercontinental/hotels/us/en/dubai/dxbpl/hoteldetail"},
+    {"en":"InterContinental Residence Suites Dubai F.C","url":"https://www.ihg.com/intercontinental/hotels/us/en/dubai/dxbrs/hoteldetail"},
+    {"en":"InterContinental Residences Dubai Business Bay","url":"https://www.ihg.com/intercontinental/hotels/us/en/dubai/dxbhc/hoteldetail"},
+    {"en":"Staybridge Suites Dubai Al-Maktoum Airport","url":"https://www.ihg.com/staybridge/hotels/us/en/dubai/dxbsb/hoteldetail"},
+    {"en":"Staybridge Suites Dubai Business Bay","url":"https://www.ihg.com/staybridge/hotels/us/en/dubai/dxbbu/hoteldetail"},
+    {"en":"Staybridge Suites Dubai Financial Centre","url":"https://www.ihg.com/staybridge/hotels/us/en/dubai/dxbfn/hoteldetail"},
+    {"en":"Staybridge Suites Dubai Internet City","url":"https://www.ihg.com/staybridge/hotels/us/en/dubai/dxbtt/hoteldetail"},
+    {"en":"Vignette Collection Ciel Dubai Marina","url":"https://www.ihg.com/vignettecollection/hotels/us/en/dubai/dxbma/hoteldetail"},
+    {"en":"Vignette Collection Th8 Palm Dubai Beach Resort","url":"https://www.ihg.com/vignettecollection/hotels/us/en/dubai/dxbpm/hoteldetail"},
+    {"en":"voco Bonnington Dubai","url":"https://www.ihg.com/voco/hotels/us/en/dubai/dxbjl/hoteldetail"},
+    {"en":"voco Dubai","url":"https://www.ihg.com/voco/hotels/us/en/dubai/dxbsz/hoteldetail"},
+    {"en":"voco Dubai Monaco Heart of Europe","url":"https://www.ihg.com/voco/hotels/us/en/dubai/dxbca/hoteldetail"},
+    {"en":"voco Dubai Nice The Heart of Europe","url":"https://www.ihg.com/voco/hotels/us/en/dubai/dxbnh/hoteldetail"},
+    {"en":"voco Dubai The Palm","url":"https://www.ihg.com/voco/hotels/us/en/dubai/dxbpj/hoteldetail"},
+  ] },
+  { key: "sharjah", ar: "الشارقة", en: "Sharjah", properties: [
+    {"en":"voco Sharjah","url":"https://www.ihg.com/voco/hotels/us/en/sharjah/shjvc/hoteldetail"},
+  ] },
+  { key: "istanbul", ar: "إسطنبول", en: "Istanbul", properties: [
+    {"en":"Crowne Plaza Istanbul - Asia","url":"https://www.ihg.com/crowneplaza/hotels/us/en/istanbul/istit/hoteldetail"},
+    {"en":"Crowne Plaza Istanbul - Florya","url":"https://www.ihg.com/crowneplaza/hotels/us/en/istanbul/istfl/hoteldetail"},
+    {"en":"Crowne Plaza Istanbul - Harbiye","url":"https://www.ihg.com/crowneplaza/hotels/us/en/istanbul/istih/hoteldetail"},
+    {"en":"Crowne Plaza Istanbul - Old City","url":"https://www.ihg.com/crowneplaza/hotels/us/en/istanbul/istbm/hoteldetail"},
+    {"en":"Crowne Plaza Istanbul - Ortakoy Bosphorus","url":"https://www.ihg.com/crowneplaza/hotels/us/en/istanbul/istor/hoteldetail"},
+    {"en":"Crowne Plaza Istanbul - Oryapark","url":"https://www.ihg.com/crowneplaza/hotels/us/en/istanbul/istur/hoteldetail"},
+    {"en":"Crowne Plaza Istanbul - West","url":"https://www.ihg.com/crowneplaza/hotels/us/en/istanbul/istiw/hoteldetail"},
+    {"en":"Crowne Plaza Istanbul Tuzla Viaport Marina","url":"https://www.ihg.com/crowneplaza/hotels/us/en/istanbul/isttv/hoteldetail"},
+    {"en":"Crowne Plaza Istanbul Zeytinburnu","url":"https://www.ihg.com/crowneplaza/hotels/us/en/istanbul/istiz/hoteldetail"},
+    {"en":"Garner Hotel Istanbul - Airport Arnavutkoy","url":"https://www.ihg.com/garner-hotels/hotels/us/en/arnavutkoy-istanbul/istfc/hoteldetail"},
+    {"en":"Hilton Istanbul Airport","url":"https://www.hilton.com/en/hotels/istaphi-hilton-istanbul-airport/"},
+    {"en":"Hilton Istanbul Bakirkoy","url":"https://www.hilton.com/en/hotels/istibhi-hilton-istanbul-bakirkoy/"},
+    {"en":"Hilton Istanbul Bomonti Hotel & Conference Center","url":"https://www.hilton.com/en/hotels/istbhhi-hilton-istanbul-bomonti-hotel-and-conference-center/"},
+    {"en":"Hilton Istanbul Bosphorus","url":"https://www.hilton.com/en/hotels/isthitw-hilton-istanbul-bosphorus/"},
+    {"en":"Hilton Istanbul Kozyatagi","url":"https://www.hilton.com/en/hotels/istkohi-hilton-istanbul-kozyatagi/"},
+    {"en":"Hilton Istanbul Maslak","url":"https://www.hilton.com/en/hotels/istmahi-hilton-istanbul-maslak/"},
+    {"en":"Hilton Mall of Istanbul","url":"https://www.hilton.com/en/hotels/istmihi-hilton-mall-of-instanbul/"},
+    {"en":"Holiday Inn Express Istanbul - Altunizade","url":"https://www.ihg.com/holidayinnexpress/hotels/us/en/istanbul/istal/hoteldetail"},
+    {"en":"Holiday Inn Express Istanbul - Atakoy Metro","url":"https://www.ihg.com/holidayinnexpress/hotels/us/en/istanbul/istam/hoteldetail"},
+    {"en":"Holiday Inn Istanbul - Old City","url":"https://www.ihg.com/holidayinn/hotels/us/en/istanbul/istod/hoteldetail"},
+    {"en":"Holiday Inn Istanbul - Sisli","url":"https://www.ihg.com/holidayinn/hotels/us/en/istanbul/istsi/hoteldetail"},
+    {"en":"InterContinental Istanbul","url":"https://www.ihg.com/intercontinental/hotels/us/en/istanbul/istha/hoteldetail"},
+    {"en":"Vignette Collection L'Union Han Istanbul","url":"https://www.ihg.com/vignettecollection/hotels/us/en/istanbul/istki/hoteldetail"},
+  ] },
+  { key: "yalova", ar: "يالوفا", en: "Yalova", properties: [
+    {"en":"Crowne Plaza Yalova","url":"https://www.ihg.com/crowneplaza/hotels/us/en/yalova/sawya/hoteldetail"},
+  ] },
+  { key: "marrakesh", ar: "مراكش", en: "Marrakech", properties: [
+    {"en":"Fairmont Royal Palm Marrakech","url":"https://all.accor.com/hotel/B147/index.en.shtml"},
+    {"en":"ibis Marrakech Centre Gare","url":"https://all.accor.com/hotel/2034/index.en.shtml"},
+    {"en":"ibis Marrakech Palmeraie","url":"https://all.accor.com/hotel/6290/index.en.shtml"},
+    {"en":"Ksar Char-Bagh, an SLH Hotel","url":"https://www.hilton.com/en/hotels/rakkclx-ksar-char-bagh/"},
+    {"en":"Marrakech Riads Angsana Heritage Collection","url":"https://all.accor.com/hotel/B1V2/index.en.shtml"},
+    {"en":"Mövenpick Marrakech","url":"https://all.accor.com/hotel/B4P6/index.en.shtml"},
+    {"en":"Nobu Hotel Marrakech, an SLH Hotel","url":"https://www.hilton.com/en/hotels/raknmlx-nobu-hotel-marrakech/"},
+    {"en":"Novotel Marrakech Hivernage","url":"https://all.accor.com/hotel/6218/index.en.shtml"},
+    {"en":"Sofitel Marrakech Palais Imperial & Spa","url":"https://all.accor.com/hotel/3569/index.en.shtml"},
+  ] },
+];
+
+function FeaturedHotels({ language, destination }: { language: string; destination?: string }) {
+  const [cityKey, setCityKey] = useState('all');
+  const [query, setQuery] = useState('');
+  const [limit, setLimit] = useState(12);
+  const arabic = language === 'ar';
+  const translate = (ar: string, en: string) => arabic ? ar : en;
+  const activeCity = destination ?? cityKey;
+  const normalize = (value: string) => value.toLowerCase().normalize('NFD').replace(/\p{M}/gu, '').trim();
+  const words = normalize(query).split(/\s+/).filter(Boolean);
+  const results = featuredHotelCities
+    .filter(city => activeCity === 'all' || city.key === activeCity)
+    .flatMap(city => city.properties.map(property => ({ city, property })))
+    .filter(({ city, property }) => {
+      const searchable = normalize([city.ar, city.en, property.ar, property.en].filter(Boolean).join(' '));
+      return words.every(word => searchable.includes(word));
+    });
+  if (destination && !featuredHotelCities.some(city => city.key === destination)) return null;
+
+  return (
+    <section className="space-y-4" aria-label={translate('دليل الفنادق', 'Hotel directory')}>
+      <div>
+        <h2 className="text-xl font-bold text-slate-900">{translate('دليل الفنادق', 'Hotel directory')}</h2>
+        <p className="mt-1 text-sm text-slate-600">{translate('تحقق من السعر والتوفر لتواريخك على موقع الفندق.', 'Check rates and availability for your dates on the hotel website.')}</p>
+      </div>
+      {!destination && (
+        <div className="flex flex-wrap gap-2" aria-label={translate('فلترة حسب المدينة', 'Filter by city')}>
+          {[{ key: 'all', ar: 'جميع المدن', en: 'All cities', properties: [] }, ...featuredHotelCities].map(city => (
+            <button key={city.key} type="button" aria-pressed={cityKey === city.key} onClick={() => { setCityKey(city.key); setLimit(12); }} className={cityKey === city.key ? 'rounded-lg bg-blue-700 px-3 py-2 text-sm font-bold text-white' : 'rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-bold text-slate-800'}>
+              {translate(city.ar, city.en)}{city.key !== 'all' && <span className="ms-1">({city.properties.length})</span>}
+            </button>
+          ))}
+        </div>
+      )}
+      <input type="search" value={query} onChange={event => { setQuery(event.target.value); setLimit(12); }} aria-label={translate('ابحث باسم الفندق أو المدينة', 'Search by hotel or city')} placeholder={translate('ابحث باسم الفندق أو المدينة', 'Search by hotel or city')} className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm sm:max-w-md" />
+      <p className="text-sm text-slate-600" aria-live="polite">{translate(results.length + ' فندق في الدليل', results.length + (results.length === 1 ? ' hotel listed' : ' hotels listed'))}</p>
+      {results.length === 0 && <p className="text-sm text-slate-700">{translate('لا توجد فنادق تطابق بحثك.', 'No hotels match your search.')}</p>}
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+        {results.slice(0, limit).map(({ city, property }) => (
+          <article key={property.url} className="flex flex-col items-start gap-2 rounded-xl border border-slate-200 bg-white p-4">
+            <p className="text-xs text-slate-600">{translate(city.ar, city.en)}</p>
+            <h3 className="text-base font-bold text-slate-900" dir="auto">{translate(property.ar || property.en, property.en)}</h3>
+            <a href={property.url} target="_blank" rel="noopener noreferrer" className="mt-auto rounded-lg bg-blue-50 px-3 py-2 text-sm font-bold text-blue-800">{translate('موقع الفندق', 'Hotel website')}</a>
+          </article>
+        ))}
+      </div>
+      {limit < results.length && <button type="button" onClick={() => setLimit(current => current + 12)} className="rounded-lg border border-blue-700 px-4 py-2 text-sm font-bold text-blue-800">{translate('عرض المزيد من الفنادق', 'Show more hotels')}</button>}
+    </section>
+  );
+}
+
+function HotelBookingPartners({ language }: { language: string }) {
+  const arabic = language === 'ar';
+  return (
+    <section className="rounded-xl border border-blue-100 bg-blue-50 p-4" aria-label={arabic ? 'شركاء حجز الفنادق' : 'Hotel booking partners'}>
+      <h2 className="text-lg font-bold text-slate-900">{arabic ? 'تحقق من أسعار الإقامة لدى شركائنا' : 'Check hotel prices with our partners'}</h2>
+      <p className="mt-1 text-sm text-slate-700">{arabic ? 'اختر الشريك، ثم أدخل الوجهة والتواريخ على موقعه. قد يحصل AraboAir على عمولة من الحجوزات المؤهلة.' : 'Choose a partner and enter your destination and dates on their site. AraboAir may earn a commission on eligible bookings.'}</p>
+      <div className="mt-3 flex flex-wrap gap-2">
+        <a href="https://klook.tpx.lu/E5xT8bbg" target="_blank" rel="sponsored noopener noreferrer" className="rounded-lg bg-blue-700 px-4 py-2 text-sm font-bold text-white">{arabic ? 'ابحث عن إقامة على Klook' : 'Find stays on Klook'}</a>
+        <a href="https://kkday.tpx.lu/m2W8qULR" target="_blank" rel="sponsored noopener noreferrer" className="rounded-lg border border-blue-700 bg-white px-4 py-2 text-sm font-bold text-blue-800">{arabic ? 'استكشف KKday' : 'Explore KKday'}</a>
+      </div>
+    </section>
+  );
+}
+
 export default function App() {
-  const API_BASE = (import.meta as any).env?.VITE_API_URL || 'https://araboair-travel-intelligence-755740606332.europe-west2.run.app';
+  const API_BASE = import.meta.env.DEV ? '' : (import.meta as any).env?.VITE_API_URL || '';
   const [language, setLanguage] = useState<'ar' | 'en'>('ar');
-  const [activeTab, setActiveTab] = useState<'home' | 'flights' | 'hotels' | 'ai-assistant' | 'price-alerts' | 'my-trips'>('home');
+  const [activeTab, setActiveTab] = useState<'home' | 'flights' | 'hotels' | 'ai-assistant' | 'my-trips'>('home');
   const [searchModeTab, setSearchModeTab] = useState<'normal' | 'ai'>('normal');
   const [searchServiceTab, setSearchServiceTab] = useState<'flight' | 'hotel' | 'ai'>('flight');
   const [tripType, setTripType] = useState<'round' | 'one-way' | 'multi-city'>('round');
 
   // Multi-city Segments State
   const [multiCitySegments, setMultiCitySegments] = useState<MultiCitySegment[]>([
-    { id: 'seg-1', origin: AIRPORTS_DATA[0], destination: AIRPORTS_DATA[11], date: new Date(2026, 9, 12) }, // JED -> IST
-    { id: 'seg-2', origin: AIRPORTS_DATA[11], destination: AIRPORTS_DATA[4], date: new Date(2026, 9, 18) }, // IST -> DXB
+    { id: 'seg-1', origin: AIRPORTS_DATA[0], destination: AIRPORTS_DATA[11], date: new Date(Date.now() + 7 * 86_400_000) }, // JED -> IST
+    { id: 'seg-2', origin: AIRPORTS_DATA[11], destination: AIRPORTS_DATA[4], date: new Date(Date.now() + 13 * 86_400_000) }, // IST -> DXB
   ]);
 
   // Currency State
@@ -227,8 +465,8 @@ export default function App() {
   const searchInputRef = useRef<HTMLInputElement>(null);
 
   // Calendar Date Range State
-  const [departureDate, setDepartureDate] = useState<Date | null>(new Date(2026, 9, 12));
-  const [returnDate, setReturnDate] = useState<Date | null>(new Date(2026, 9, 19));
+  const [departureDate, setDepartureDate] = useState<Date | null>(new Date(Date.now() + 7 * 86_400_000));
+  const [returnDate, setReturnDate] = useState<Date | null>(new Date(Date.now() + 14 * 86_400_000));
 
   // Calendar Modal state
   const [calendarModalOpen, setCalendarModalOpen] = useState(false);
@@ -311,59 +549,9 @@ export default function App() {
     clarificationNeeded: string | null;
   } | null>(null);
 
-  // Homepage Expanded Hotels Section State
-  const [homepageHotelDest, setHomepageHotelDest] = useState('makkah');
-  const [homepageHotelsLimit, setHomepageHotelsLimit] = useState(12);
-  const [homepageHotelsList, setHomepageHotelsList] = useState<any[]>([]);
-  const [homepageHotelsLoading, setHomepageHotelsLoading] = useState(false);
-  const [homepageHotelsError, setHomepageHotelsError] = useState<string | null>(null);
-
-  const hotelDestinationTabs = [
-    { key: 'makkah', label: 'مكة' },
-    { key: 'madinah', label: 'المدينة' },
-    { key: 'jeddah', label: 'جدة' },
-    { key: 'riyadh', label: 'الرياض' },
-    { key: 'dubai', label: 'دبي' },
-    { key: 'istanbul', label: 'إسطنبول' },
-    { key: 'marrakesh', label: 'مراكش' },
-  ];
-
-  useEffect(() => {
-    fetchHomepageHotels(homepageHotelDest);
-  }, [homepageHotelDest, currentCurrency]);
-
-  const fetchHomepageHotels = async (dest: string) => {
-    setHomepageHotelsLoading(true);
-    setHomepageHotelsError(null);
-    try {
-      const res = await fetch(`/api/travel/hotels?destination=${dest}&currency=${currentCurrency.code}`);
-      const data = await res.json();
-      if (data.success) {
-        setHomepageHotelsList(data.hotels || []);
-      } else {
-        setHomepageHotelsError('تعذر جلب الفنادق.');
-      }
-    } catch (e) {
-      setHomepageHotelsError('حدث خطأ في الاتصال بخدمة الفنادق.');
-    } finally {
-      setHomepageHotelsLoading(false);
-    }
-  };
-
   const getHotelDestDisplay = (key: string, defaultName: string) => {
-    if (language === 'en') {
-      switch (key) {
-        case 'makkah': return 'Makkah';
-        case 'madinah': return 'Madinah';
-        case 'jeddah': return 'Jeddah';
-        case 'riyadh': return 'Riyadh';
-        case 'dubai': return 'Dubai';
-        case 'istanbul': return 'Istanbul';
-        case 'marrakesh': return 'Marrakesh';
-        default: return 'Makkah';
-      }
-    }
-    return defaultName;
+    if (language === 'ar') return defaultName;
+    return featuredHotelCities.find(city => city.key === key)?.en ?? defaultName;
   };
 
   // Dedicated Hotel Search Tab States
@@ -408,6 +596,10 @@ export default function App() {
 
   // Search Results State
   const [flightsList, setFlightsList] = useState<any[]>([]);
+  const [flightSortBy, setFlightSortBy] = useState<'cheapest' | 'fastest' | 'recommended'>('cheapest');
+  const [filterStops, setFilterStops] = useState<string>('all');
+  const [filterAirline, setFilterAirline] = useState<string>('all');
+  const [filterMaxPrice, setFilterMaxPrice] = useState<number>(15000);
   const [hotelsList, setHotelsList] = useState<any[]>([]);
   const [loadingHotels, setLoadingHotels] = useState(false);
   const [hotelError, setHotelError] = useState<string | null>(null);
@@ -416,18 +608,30 @@ export default function App() {
   const [flightError, setFlightError] = useState<string | null>(null);
   const [configErrorDetails, setConfigErrorDetails] = useState<any | null>(null);
   const [dataSourceNotice, setDataSourceNotice] = useState<string>('');
-  const [searchSeq, setSearchSeq] = useState(0);
+  const searchSeq = useRef(0);
+  const [flexibleFlightSearch, setFlexibleFlightSearch] = useState(false);
+
+  // Exact Partner Search URLs & Preserved Route State
+  const [partnerSearchUrl, setPartnerSearchUrl] = useState<string>('');
+  const [lastSearchedRoute, setLastSearchedRoute] = useState<{
+    origin: Airport;
+    destination: Airport;
+    departureDate: Date | null;
+    returnDate: Date | null;
+    tripType: 'round' | 'one-way' | 'multi-city';
+    adults: number;
+    children: number;
+    infants: number;
+    cabinClass: string;
+  } | null>(null);
 
   // Price Alerts & In-App Notifications State (Stored in localStorage)
-  const [priceAlerts, setPriceAlerts] = useState<PriceAlert[]>([]);
-  const [alertSuccessMsg, setAlertSuccessMsg] = useState<string | null>(null);
-  const [notificationsDropdownOpen, setNotificationsDropdownOpen] = useState(false);
 
   // AI Assistant state
   const [chatMessages, setChatMessages] = useState<ChatMessage[]>([
     {
       sender: 'ai',
-      text: 'أهلاً بك! أنا مساعد AraboAir الذكي. يمكنك متابعة تنبيهات الأسعار الفورية والإشعارات الداخلية من جرس الإشعارات العلوي.',
+      text: 'أهلاً بك! أنا مساعد AraboAir الذكي. أستطيع مساعدتك في التخطيط لرحلتك.',
       tips: ['تنبيهات الأسعار', 'حساب المستخدم', 'رحلات متعددة الوجهات'],
       timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
     },
@@ -453,45 +657,6 @@ export default function App() {
       } catch (e) {
         console.error(e);
       }
-    }
-
-    const savedAlerts = localStorage.getItem('araboair_price_alerts');
-    if (savedAlerts) {
-      try {
-        setPriceAlerts(JSON.parse(savedAlerts));
-      } catch (e) {
-        console.error(e);
-      }
-    } else {
-      // Default sample alert for demonstration
-      const initialAlerts: PriceAlert[] = [
-        {
-          id: 'alert-demo-1',
-          type: 'flight',
-          title: 'رحلة من جدة إلى إسطنبول',
-          targetQuery: 'JED-IST',
-          currentPrice: 720,
-          trackedPrice: 850,
-          priceDropPercentage: 15,
-          currency: 'SAR',
-          createdAt: '2026-09-28',
-          statusText: '📉 انخفض السعر بنسبة 15% منذ متابعتك!',
-        },
-        {
-          id: 'alert-demo-2',
-          type: 'hotel',
-          title: 'فندق بيرا بلاس إسطنبول',
-          targetQuery: 'Istanbul',
-          currentPrice: 480,
-          trackedPrice: 550,
-          priceDropPercentage: 12,
-          currency: 'SAR',
-          createdAt: '2026-09-29',
-          statusText: '📉 انخفض السعر بمقدار 70 ر.س للفيلة!',
-        },
-      ];
-      setPriceAlerts(initialAlerts);
-      localStorage.setItem('araboair_price_alerts', JSON.stringify(initialAlerts));
     }
 
     fetchHotelsData();
@@ -530,16 +695,16 @@ export default function App() {
   }, []);
 
   const formatDateToYYYYMMDD = (date: Date | null) => {
-    if (!date) return '2026-11-15';
+    if (!date) return '';
     const y = date.getFullYear();
     const m = String(date.getMonth() + 1).padStart(2, '0');
     const d = String(date.getDate()).padStart(2, '0');
     return `${y}-${m}-${d}`;
   };
 
-  const handlePerformFlightSearch = async (sortPref = 'price') => {
-    const currentSeq = searchSeq + 1;
-    setSearchSeq(currentSeq);
+  const handlePerformFlightSearch = async (sortPref = 'price', flexible = false) => {
+    const currentSeq = ++searchSeq.current;
+    setFlexibleFlightSearch(flexible);
     setSearchingFlights(true);
     setFlightError(null);
     setConfigErrorDetails(null);
@@ -551,6 +716,14 @@ export default function App() {
       let depStr = formatDateToYYYYMMDD(departureDate);
       let retStr = formatDateToYYYYMMDD(returnDate);
 
+      const segmentsForUrl = tripType === 'multi-city' && multiCitySegments.length > 0
+        ? multiCitySegments.map((s) => ({
+            origin: s.origin.code,
+            destination: s.destination.code,
+            date: formatDateToYYYYMMDD(s.date),
+          }))
+        : undefined;
+
       if (tripType === 'multi-city' && multiCitySegments.length > 0) {
         searchOrigin = multiCitySegments[0].origin.code;
         searchDest = multiCitySegments[multiCitySegments.length - 1].destination.code;
@@ -559,28 +732,56 @@ export default function App() {
         }
       }
 
-      const res = await fetch(`${API_BASE}/api/travel/search?origin=${searchOrigin}&destination=${searchDest}&currency=${currentCurrency.code}&sort=${sortPref}&departureDate=${depStr}&returnDate=${tripType === 'one-way' ? '' : retStr}&adults=${adults}&children=${childrenCount}&infants=${infants}&cabinClass=${cabinClass}`);
+      const computedPartnerUrl = buildAviasalesSearchUrl({
+        origin: searchOrigin,
+        destination: searchDest,
+        departureDate: depStr,
+        returnDate: tripType === 'one-way' ? '' : retStr,
+        adults,
+        children: childrenCount,
+        infants,
+        cabinClass,
+        segments: segmentsForUrl,
+      });
+
+
+      setPartnerSearchUrl(computedPartnerUrl);
+      setLastSearchedRoute({
+        origin: originAirport,
+        destination: destinationAirport,
+        departureDate,
+        returnDate,
+        tripType,
+        adults,
+        children: childrenCount,
+        infants,
+        cabinClass,
+      });
+
+      const res = await fetch(`${API_BASE}/api/travel/search?origin=${searchOrigin}&destination=${searchDest}&currency=${currentCurrency.code}&sort=${sortPref}&departureDate=${depStr}&returnDate=${tripType === 'one-way' ? '' : retStr}&adults=${adults}&children=${childrenCount}&infants=${infants}&cabinClass=${cabinClass}&flexible=${flexible ? 1 : 0}`);
       const data = await res.json();
 
-      if (currentSeq !== searchSeq + 1) return;
+      if (currentSeq !== searchSeq.current) return;
+
+      if (data.partnerSearchUrl) setPartnerSearchUrl(data.partnerSearchUrl);
 
       if (data.success) {
         setFlightsList(data.flights || []);
         setDataSourceNotice(data.disclaimer || '');
       } else {
-        setFlightError(data.error || 'تعذر جلب بيانات الرحلات.');
+        setFlightError(language === 'ar' ? 'خدمة البحث عن الرحلات غير متاحة حاليًا.' : 'Flight search is currently unavailable.');
         if (data.requiredConfig) {
           setConfigErrorDetails(data.requiredConfig);
         }
         setFlightsList([]);
       }
     } catch (err: any) {
-      if (currentSeq === searchSeq + 1) {
+      if (currentSeq === searchSeq.current) {
         setFlightError('حدث خطأ في الاتصال بخدمة البحث.');
         setFlightsList([]);
       }
     } finally {
-      if (currentSeq === searchSeq + 1) {
+      if (currentSeq === searchSeq.current) {
         setSearchingFlights(false);
       }
     }
@@ -643,35 +844,6 @@ export default function App() {
     }
   };
 
-  const subscribePriceAlert = (type: 'flight' | 'hotel', title: string, targetQuery: string, currentPrice: number) => {
-    const tracked = Math.round(currentPrice * 1.12); // Simulated initial tracked higher price for drop notification
-    const dropPct = 10;
-    const newAlert: PriceAlert = {
-      id: `alert-${Date.now()}`,
-      type,
-      title,
-      targetQuery,
-      currentPrice,
-      trackedPrice: tracked,
-      priceDropPercentage: dropPct,
-      currency: currentCurrency.code,
-      createdAt: new Date().toLocaleDateString('ar-SA'),
-      statusText: `📉 انخفاض متوقع في السعر بنسبة ${dropPct}%!`,
-    };
-
-    const updated = [newAlert, ...priceAlerts];
-    setPriceAlerts(updated);
-    localStorage.setItem('araboair_price_alerts', JSON.stringify(updated));
-
-    setAlertSuccessMsg(`تم تفعيل تنبيه الأسعار بنجاح لـ "${title}". سنخطرك داخلياً فور انخفاض السعر!`);
-    setTimeout(() => setAlertSuccessMsg(null), 4000);
-  };
-
-  const removePriceAlert = (id: string) => {
-    const updated = priceAlerts.filter((a) => a.id !== id);
-    setPriceAlerts(updated);
-    localStorage.setItem('araboair_price_alerts', JSON.stringify(updated));
-  };
 
   const fetchHotelsData = async () => {
     setLoadingHotels(true);
@@ -902,7 +1074,7 @@ export default function App() {
     <div className="bg-[#f9f9ff] font-sans text-[#151c27] antialiased selection:bg-[#005ab4] selection:text-white min-h-screen flex flex-col relative" dir={language === 'ar' ? 'rtl' : 'ltr'}>
       {/* Header */}
       <header className="fixed top-0 w-full z-50 bg-[#f9f9ff]/90 backdrop-blur-xl shadow-[0_1px_8px_rgba(0,0,0,0.04)]">
-        <div className="h-20 w-full px-5 flex items-center justify-between gap-4">
+        <div className="h-14 lg:h-20 w-full px-3 sm:px-5 flex items-center justify-between gap-2 lg:gap-4">
           <div className="flex items-center gap-6">
             <div className="flex items-center gap-2 cursor-pointer" onClick={() => setActiveTab('home')}>
               <img
@@ -917,15 +1089,22 @@ export default function App() {
                 { id: 'home', label: language === 'ar' ? 'الرئيسية' : 'Home' },
                 { id: 'flights', label: language === 'ar' ? 'رحلات الطيران' : 'Flights' },
                 { id: 'hotels', label: language === 'ar' ? 'الفنادق' : 'Hotels' },
-                { id: 'price-alerts', label: language === 'ar' ? `🔔 تنبيهات الأسعار (${priceAlerts.length})` : `🔔 Price Alerts (${priceAlerts.length})` },
                 { id: 'ai-assistant', label: language === 'ar' ? 'المساعد الذكي AI' : 'AI Assistant' },
                 { id: 'my-trips', label: language === 'ar' ? `رحلاتي (${myTrips.length})` : `My Trips (${myTrips.length})` },
               ].map((tab) => (
                 <button
                   key={tab.id}
-                  onClick={() => setActiveTab(tab.id as any)}
+                  onClick={() => {
+                    if (tab.id === 'flights') {
+                      setActiveTab('home');
+                      setSearchServiceTab('flight');
+                      setSearchModeTab('normal');
+                    } else {
+                      setActiveTab(tab.id as any);
+                    }
+                  }}
                   className={`px-3 py-2 rounded-lg text-sm font-semibold transition-all ${
-                    activeTab === tab.id
+                    activeTab === tab.id || (tab.id === 'flights' && activeTab === 'home' && searchServiceTab === 'flight')
                       ? 'bg-[#0072e2] text-white shadow-sm'
                       : 'text-[#414753] hover:bg-[#e2e8f8] hover:text-[#151c27]'
                   }`}
@@ -936,52 +1115,6 @@ export default function App() {
             </nav>
           </div>
           <div className="flex items-center gap-3">
-            {/* Notifications Bell Dropdown */}
-            <div className="relative">
-              <button
-                onClick={() => setNotificationsDropdownOpen(!notificationsDropdownOpen)}
-                className="w-10 h-10 rounded-xl bg-[#f0f3ff] text-[#005ab4] hover:bg-[#e2e8f8] transition-colors flex items-center justify-center relative shadow-2xs"
-                title="الإشعارات وتغيرات الأسعار"
-              >
-                <span className="material-symbols-outlined text-[20px]">notifications</span>
-                {priceAlerts.length > 0 && (
-                  <span className="absolute -top-1 -right-1 w-5 h-5 rounded-full bg-red-500 text-white text-[10px] font-bold flex items-center justify-center">
-                    {priceAlerts.length}
-                  </span>
-                )}
-              </button>
-
-              {notificationsDropdownOpen && (
-                <div className="absolute left-0 mt-2 w-80 sm:w-96 bg-white rounded-2xl shadow-2xl p-4 border border-slate-200/80 z-50 space-y-3 animate-in fade-in duration-200">
-                  <div className="flex items-center justify-between pb-2 border-b border-slate-100">
-                    <h4 className="font-bold text-sm text-[#151c27]">إشعارات تغيرات الأسعار</h4>
-                    <button
-                      onClick={() => {
-                        setNotificationsDropdownOpen(false);
-                        setActiveTab('price-alerts');
-                      }}
-                      className="text-xs text-[#005ab4] font-bold hover:underline"
-                    >
-                      إدارة الكل
-                    </button>
-                  </div>
-                  <div className="space-y-2 max-h-72 overflow-y-auto pr-1">
-                    {priceAlerts.map((alert) => (
-                      <div key={alert.id} className="p-3 rounded-xl bg-[#f0f3ff]/60 border border-slate-100 space-y-1">
-                        <div className="flex items-center justify-between">
-                          <span className="font-bold text-xs text-[#151c27]">{alert.title}</span>
-                          <span className="text-[10px] font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded">
-                            {alert.currency} {Math.round(alert.currentPrice * currentCurrency.rateToSar)}
-                          </span>
-                        </div>
-                        <p className="text-[11px] text-[#006578] font-semibold">{alert.statusText}</p>
-                        <span className="text-[9px] text-slate-400 block">{alert.createdAt}</span>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              )}
-            </div>
 
             <button
               onClick={() => setLanguage(language === 'ar' ? 'en' : 'ar')}
@@ -1005,18 +1138,12 @@ export default function App() {
       </header>
 
       {/* Main Content Body */}
-      <main className="w-full pt-20 bg-[#f9f9ff] flex-1">
-        {alertSuccessMsg && (
-          <div className="fixed top-24 left-1/2 -translate-x-1/2 z-50 bg-[#005ab4] text-white px-6 py-3 rounded-2xl shadow-xl flex items-center gap-2 animate-in fade-in slide-in-from-top-4 duration-300">
-            <span className="material-symbols-outlined text-[20px]">notifications_active</span>
-            <span className="text-sm font-bold">{alertSuccessMsg}</span>
-          </div>
-        )}
+      <main className="w-full pt-14 lg:pt-20 bg-[#f9f9ff] flex-1">
 
         {activeTab === 'home' && (
           <div className="flex flex-col w-full">
             {/* Hero Visual Banner with Shell Bleed */}
-            <section className="relative w-full -mt-20 overflow-hidden bg-white">
+            <section className="relative w-full overflow-hidden bg-white">
               <div
                 className="absolute inset-0 w-full h-[620px] bg-cover bg-center"
                 style={{
@@ -1027,25 +1154,17 @@ export default function App() {
                 <div className="absolute inset-0 bg-gradient-to-r from-[#005ab4]/20 via-transparent to-[#006578]/15"></div>
               </div>
 
-              <div className="relative w-full max-w-7xl mx-auto px-5 pt-28 pb-12 flex flex-col gap-6">
+              <div className="relative w-full max-w-7xl mx-auto px-3 sm:px-5 pt-4 md:pt-10 pb-8 flex flex-col gap-3 md:gap-6">
                 <div className="flex flex-col gap-2 max-w-3xl text-[#151c27] drop-shadow-sm">
-                  <div className="inline-flex items-center gap-2 px-4 py-1 rounded-full bg-white/90 backdrop-blur-md shadow-sm self-start">
-                    <span className="material-symbols-outlined text-[#005ab4] text-[18px]" style={{ fontVariationSettings: "'FILL' 1" }}>
-                      auto_awesome
-                    </span>
-                    <span className="text-xs text-[#005ab4] font-bold">
-                      {language === 'ar' ? 'منصة ذكاء السفر الفاخر وتنبيهات الأسعار الداخلية' : 'Luxury Travel Intelligence & Price Alerts Platform'}
-                    </span>
-                  </div>
-                  <h1 className="text-3xl md:text-4xl font-bold text-[#151c27] tracking-tight mt-1">
+                  <h1 className="text-2xl md:text-4xl font-bold text-[#151c27] tracking-tight">
                     {language === 'ar'
-                      ? `ابحث عن رحلاتك وفنادقك وتابع إشعارات انخفاض الأسعار (${currentCurrency.code})`
-                      : `Search Flights & Hotels and Track Price Alerts (${currentCurrency.code})`}
+                      ? 'ابحث عن رحلات وفنادق'
+                      : 'Find flights and hotels'}
                   </h1>
                   <p className="text-base text-[#414753] font-normal leading-relaxed">
                     {language === 'ar'
-                      ? 'مقارنة فورية وعروض أسعار موثوقة مع إشعارات داخلية فورية عند تغير أسعار رحلاتك المتابعة.'
-                      : 'Instant comparison and reliable price offers with real-time notifications for tracked trips.'}
+                      ? 'يكتمل الحجز لدى الشريك، وقد يحصل AraboAir على عمولة.'
+                      : 'You book with the partner, and AraboAir may earn a commission.'}
                   </p>
                 </div>
 
@@ -1054,7 +1173,7 @@ export default function App() {
                   <div className="flex items-center gap-2 bg-white/90 backdrop-blur-md p-1.5 rounded-2xl shadow-sm border border-slate-200/60">
                     <button
                       onClick={() => { setSearchServiceTab('flight'); setSearchModeTab('normal'); }}
-                      className={`inline-flex items-center gap-2 px-5 py-2.5 rounded-xl text-sm font-bold transition-all ${
+                      className={`inline-flex items-center gap-1 px-2.5 sm:px-5 py-2.5 rounded-xl text-sm font-bold transition-all ${
                         searchServiceTab === 'flight' && searchModeTab === 'normal'
                           ? 'bg-[#005ab4] text-white shadow-sm'
                           : 'text-[#414753] hover:bg-slate-100'
@@ -1066,7 +1185,7 @@ export default function App() {
                     </button>
                     <button
                       onClick={() => { setSearchServiceTab('hotel'); setSearchModeTab('normal'); }}
-                      className={`inline-flex items-center gap-2 px-5 py-2.5 rounded-xl text-sm font-bold transition-all ${
+                      className={`inline-flex items-center gap-1 px-2.5 sm:px-5 py-2.5 rounded-xl text-sm font-bold transition-all ${
                         searchServiceTab === 'hotel' && searchModeTab === 'normal'
                           ? 'bg-[#005ab4] text-white shadow-sm'
                           : 'text-[#414753] hover:bg-slate-100'
@@ -1078,7 +1197,7 @@ export default function App() {
                     </button>
                     <button
                       onClick={() => { setSearchServiceTab('ai'); setSearchModeTab('ai'); }}
-                      className={`inline-flex items-center gap-2 px-5 py-2.5 rounded-xl text-sm font-bold transition-all ${
+                      className={`inline-flex items-center gap-1 px-2.5 sm:px-5 py-2.5 rounded-xl text-sm font-bold transition-all ${
                         searchServiceTab === 'ai' || searchModeTab === 'ai'
                           ? 'bg-[#005ab4] text-white shadow-sm'
                           : 'text-[#414753] hover:bg-slate-100'
@@ -1090,20 +1209,6 @@ export default function App() {
                     </button>
                   </div>
 
-                  {searchServiceTab === 'flight' && (
-                    <button
-                      onClick={() => {
-                        const title = language === 'ar' ? `رحلة من ${originAirport.cityAr} إلى ${destinationAirport.cityAr}` : `Flight from ${originAirport.cityEn} to ${destinationAirport.cityEn}`;
-                        const query = `${originAirport.code}-${destinationAirport.code}`;
-                        subscribePriceAlert('flight', title, query, flightsList[0]?.price || 750);
-                      }}
-                      className="inline-flex items-center gap-2 px-4 py-2.5 rounded-2xl bg-white hover:bg-slate-50 text-[#005ab4] text-xs font-bold shadow-sm border border-[#005ab4]/20 transition-all"
-                      type="button"
-                    >
-                      <span className="material-symbols-outlined text-[18px]" style={{ fontVariationSettings: "'FILL' 1" }}>notifications</span>
-                      <span>{language === 'ar' ? 'تفعيل تنبيه سعر هذا المسار' : 'Enable Price Alert for Route'}</span>
-                    </button>
-                  )}
                 </div>
 
                 {/* Search Panels based on Service Tab */}
@@ -1202,10 +1307,10 @@ export default function App() {
                         ))}
                       </div>
                     ) : (
-                      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-12 gap-3 items-center relative">
+                      <div className="grid grid-cols-2 lg:grid-cols-12 gap-2 md:gap-3 items-stretch relative">
                         <div
                           onClick={() => openAirportPicker('origin')}
-                          className="lg:col-span-3 relative flex flex-col justify-center px-4 py-2.5 rounded-xl bg-[#f0f3ff] hover:bg-[#e7eefe] transition-colors cursor-pointer group"
+                          className="lg:col-span-3 relative flex flex-col justify-center px-2.5 md:px-4 py-2.5 rounded-xl bg-[#f0f3ff] hover:bg-[#e7eefe] transition-colors cursor-pointer group"
                         >
                           <span className="text-xs text-[#414753]">{language === 'ar' ? 'محطة المغادرة (من أين؟)' : 'Departure (From where?)'}</span>
                           <div className="flex items-center justify-between gap-1 mt-0.5">
@@ -1216,7 +1321,7 @@ export default function App() {
                           <span className="text-xs text-[#414753] truncate">{language === 'ar' ? originAirport.nameAr : `${originAirport.cityEn} Airport (${originAirport.code})`}</span>
                         </div>
 
-                        <div className="flex items-center justify-center lg:col-span-1 -my-2 lg:my-0">
+                        <div className="absolute top-3 left-1/2 -translate-x-1/2 z-10 lg:static lg:translate-x-0 flex items-center justify-center lg:col-span-1">
                           <button
                             onClick={() => {
                               const temp = originAirport;
@@ -1224,7 +1329,7 @@ export default function App() {
                               setDestinationAirport(temp);
                             }}
                             aria-label={language === 'ar' ? 'تبديل الوجهة والمغادرة' : 'Swap origin and destination'}
-                            className="w-10 h-10 rounded-full bg-white shadow-md flex items-center justify-center text-[#005ab4] hover:bg-[#d6e3ff] transition-transform active:scale-95"
+                            className="w-8 h-8 lg:w-10 lg:h-10 rounded-full bg-white shadow-md flex items-center justify-center text-[#005ab4] hover:bg-[#d6e3ff] transition-transform active:scale-95"
                             type="button"
                           >
                             <span className="material-symbols-outlined text-[20px]">sync_alt</span>
@@ -1233,7 +1338,7 @@ export default function App() {
 
                         <div
                           onClick={() => openAirportPicker('destination')}
-                          className="lg:col-span-3 relative flex flex-col justify-center px-4 py-2.5 rounded-xl bg-[#f0f3ff] hover:bg-[#e7eefe] transition-colors cursor-pointer group"
+                          className="lg:col-span-3 relative flex flex-col justify-center px-2.5 md:px-4 py-2.5 rounded-xl bg-[#f0f3ff] hover:bg-[#e7eefe] transition-colors cursor-pointer group"
                         >
                           <span className="text-xs text-[#414753]">{language === 'ar' ? 'الوجهة المستهدفة (إلى أين؟)' : 'Destination (To where?)'}</span>
                           <div className="flex items-center justify-between gap-1 mt-0.5">
@@ -1273,7 +1378,7 @@ export default function App() {
                     <div className="flex flex-col sm:flex-row items-center justify-between gap-4 pt-2">
                       <div className="flex flex-wrap items-center gap-2 text-[#414753] text-xs">
                         <span className="flex items-center gap-1 text-[#006578] font-semibold">
-                          <span className="material-symbols-outlined text-[16px]">verified</span> {language === 'ar' ? `بحث فوري بالعملة (${currentCurrency.code})` : `Instant search in (${currentCurrency.code})`}
+                          <span className="material-symbols-outlined text-[16px]">verified</span> {language === 'ar' ? `البحث بالعملة (${currentCurrency.code})` : `Search in (${currentCurrency.code})`}
                         </span>
                         <span>•</span>
                         <span>{language === 'ar' ? 'مقارنة الأسعار والترانزيت' : 'Price & transit comparison'}</span>
@@ -1289,70 +1394,230 @@ export default function App() {
                       </button>
                     </div>
                   </div>
-                ) : searchServiceTab === 'hotel' && searchModeTab === 'normal' ? (
-                  /* Dedicated Rounded Hotel Search Panel */
-                  <div className="w-full bg-white rounded-2xl shadow-xl p-4 md:p-6 flex flex-col gap-4 relative animate-in fade-in duration-200">
-                    <div className="flex items-center justify-between border-b border-[#e7eefe] pb-3">
-                      <div className="text-sm font-bold text-[#151c27] flex items-center gap-2">
-                        <span className="material-symbols-outlined text-[#005ab4]">hotel</span>
-                        <span>{language === 'ar' ? 'البحث عن الفنادق وأماكن الإقامة' : 'Hotel Search & Accommodation'}</span>
+                ) : searchServiceTab === 'hotel' ? (
+                  /* Dedicated Rounded Hotel Search Panel & Search Results / Empty State with Secondary Partner Referral Banner */
+                  <div className="w-full flex flex-col gap-4 animate-in fade-in duration-200">
+                    <div className="w-full bg-white rounded-2xl shadow-xl p-4 md:p-6 flex flex-col gap-4 relative">
+                      <div className="flex items-center justify-between border-b border-[#e7eefe] pb-3">
+                        <div className="text-sm font-bold text-[#151c27] flex items-center gap-2">
+                          <span className="material-symbols-outlined text-[#005ab4]">hotel</span>
+                          <span>{language === 'ar' ? 'البحث عن الفنادق وأماكن الإقامة' : 'Hotel Search & Accommodation'}</span>
+                        </div>
+                        <span className="text-xs text-[#414753]">{language === 'ar' ? 'اختر وجهتك وتواريخ الإقامة والنزلاء' : 'Select destination, stay dates & guests'}</span>
                       </div>
-                      <span className="text-xs text-[#414753]">{language === 'ar' ? 'اختر وجهتك وتواريخ الإقامة والنزلاء' : 'Select destination, stay dates & guests'}</span>
+
+                      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 items-center relative">
+                        {/* 1. المدينة أو الوجهة */}
+                        <div
+                          onClick={() => setHotelDestPickerOpen(true)}
+                          className="flex flex-col justify-center px-4 py-3 rounded-xl bg-[#f0f3ff] hover:bg-[#e7eefe] transition-colors cursor-pointer"
+                        >
+                          <span className="text-xs text-[#414753]">{language === 'ar' ? 'المدينة أو الوجهة' : 'City or Destination'}</span>
+                          <div className="flex items-center gap-1.5 mt-0.5 text-base font-bold text-[#151c27]">
+                            <span className="material-symbols-outlined text-[#005ab4] text-[18px]">location_on</span>
+                            <span className="truncate">{getHotelDestDisplay(hotelTabDestKey, hotelTabDest)}</span>
+                          </div>
+                          <span className="text-[11px] text-[#006578]">{language === 'ar' ? 'اختر وجهتك المفضلة' : 'Choose destination'}</span>
+                        </div>
+
+                        {/* 2 & 3. تاريخ الوصول وتاريخ المغادرة */}
+                        <div
+                          onClick={openCalendarModal}
+                          className="flex flex-col justify-center px-4 py-3 rounded-xl bg-[#f0f3ff] hover:bg-[#e7eefe] transition-colors cursor-pointer"
+                        >
+                          <span className="text-xs text-[#414753]">{language === 'ar' ? 'تاريخ الوصول - المغادرة' : 'Check-in – Check-out'}</span>
+                          <div className="flex items-center gap-1 mt-0.5 text-sm font-semibold text-[#151c27]">
+                            <span className="material-symbols-outlined text-[#005ab4] text-[18px]">calendar_today</span>
+                            <span className="truncate">
+                              {hotelTabCheckIn.getDate()} {language === 'ar' ? arabicMonths[hotelTabCheckIn.getMonth()] : hotelTabCheckIn.toLocaleString('en', { month: 'short' })} – {hotelTabCheckOut.getDate()} {language === 'ar' ? arabicMonths[hotelTabCheckOut.getMonth()] : hotelTabCheckOut.toLocaleString('en', { month: 'short' })}
+                            </span>
+                          </div>
+                          <span className="text-[11px] text-[#006578]">{language === 'ar' ? 'انقر لتعديل التواريخ' : 'Click to edit'}</span>
+                        </div>
+
+                        {/* 4. الغرف والضيوف */}
+                        <div
+                          onClick={() => setHotelGuestsModalOpen(true)}
+                          className="flex flex-col justify-center px-4 py-3 rounded-xl bg-[#f0f3ff] hover:bg-[#e7eefe] transition-colors cursor-pointer"
+                        >
+                          <span className="text-xs text-[#414753]">{language === 'ar' ? 'الغرف والضيوف' : 'Rooms & Guests'}</span>
+                          <div className="flex items-center gap-1 mt-0.5 text-sm font-semibold text-[#151c27]">
+                            <span className="material-symbols-outlined text-[#005ab4] text-[18px]">group</span>
+                            <span className="truncate">{language === 'ar' ? `${hotelTabRooms} غرفة، ${hotelTabAdults + hotelTabChildren} ضيوف` : `${hotelTabRooms} Room, ${hotelTabAdults + hotelTabChildren} Guests`}</span>
+                          </div>
+                          <span className="text-[11px] text-[#414753]">{language === 'ar' ? 'تعديل الغرف والنزلاء' : 'Edit rooms & guests'}</span>
+                        </div>
+
+                        {/* 5. Search Button */}
+                        <div className="flex items-end">
+                          <button
+                            onClick={handlePerformHotelSearch}
+                            disabled={hotelTabSearching}
+                            className="w-full h-[54px] rounded-xl bg-[#00a86b] hover:bg-[#00925d] text-white text-base font-bold flex items-center justify-center gap-2 shadow-md transition-all active:scale-[0.99] disabled:opacity-60"
+                            type="button"
+                          >
+                            <span className="material-symbols-outlined text-[20px]">search</span>
+                            <span>{hotelTabSearching ? (language === 'ar' ? 'جاري البحث...' : 'Searching...') : (language === 'ar' ? 'ابحث عن فنادق' : 'Search Hotels')}</span>
+                          </button>
+                        </div>
+                      </div>
                     </div>
 
-                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 items-center relative">
-                      {/* 1. المدينة أو الوجهة */}
-                      <div
-                        onClick={() => setHotelDestPickerOpen(true)}
-                        className="flex flex-col justify-center px-4 py-3 rounded-xl bg-[#f0f3ff] hover:bg-[#e7eefe] transition-colors cursor-pointer"
-                      >
-                        <span className="text-xs text-[#414753]">{language === 'ar' ? 'المدينة أو الوجهة' : 'City or Destination'}</span>
-                        <div className="flex items-center gap-1.5 mt-0.5 text-base font-bold text-[#151c27]">
-                          <span className="material-symbols-outlined text-[#005ab4] text-[18px]">location_on</span>
-                          <span className="truncate">{getHotelDestDisplay(hotelTabDestKey, hotelTabDest)}</span>
-                        </div>
-                        <span className="text-[11px] text-[#006578]">{language === 'ar' ? 'اختر وجهتك المفضلة' : 'Choose destination'}</span>
-                      </div>
-
-                      {/* 2 & 3. تاريخ الوصول وتاريخ المغادرة */}
-                      <div
-                        onClick={openCalendarModal}
-                        className="flex flex-col justify-center px-4 py-3 rounded-xl bg-[#f0f3ff] hover:bg-[#e7eefe] transition-colors cursor-pointer"
-                      >
-                        <span className="text-xs text-[#414753]">{language === 'ar' ? 'تاريخ الوصول - المغادرة' : 'Check-in – Check-out'}</span>
-                        <div className="flex items-center gap-1 mt-0.5 text-sm font-semibold text-[#151c27]">
-                          <span className="material-symbols-outlined text-[#005ab4] text-[18px]">calendar_today</span>
-                          <span className="truncate">
-                            {hotelTabCheckIn.getDate()} {language === 'ar' ? arabicMonths[hotelTabCheckIn.getMonth()] : hotelTabCheckIn.toLocaleString('en', { month: 'short' })} – {hotelTabCheckOut.getDate()} {language === 'ar' ? arabicMonths[hotelTabCheckOut.getMonth()] : hotelTabCheckOut.toLocaleString('en', { month: 'short' })}
+                    {/* Search Results or Empty State & Secondary Partner Referral Banner */}
+                    {hotelTabSearched && (
+                      <div className="w-full bg-white rounded-2xl shadow-xl p-6 flex flex-col gap-6 animate-in fade-in duration-300">
+                        <div className="flex items-center justify-between pb-3 border-b border-slate-100">
+                          <div>
+                            <h2 className="text-xl font-bold text-[#151c27]">
+                              {language === 'ar'
+                                ? `نتائج البحث في ${hotelTabDest} (${currentCurrency.code})`
+                                : `Search Results in ${getHotelDestDisplay(hotelTabDestKey, hotelTabDest)} (${currentCurrency.code})`}
+                            </h2>
+                            <p className="text-xs text-[#414753]">
+                              {language === 'ar'
+                                ? `الفترة: ${hotelTabCheckIn.getDate()} ${arabicMonths[hotelTabCheckIn.getMonth()]} – ${hotelTabCheckOut.getDate()} ${arabicMonths[hotelTabCheckOut.getMonth()]} • ${hotelTabRooms} غرفة، ${hotelTabAdults + hotelTabChildren} ضيوف`
+                                : `Period: ${hotelTabCheckIn.getDate()} ${englishMonths[hotelTabCheckIn.getMonth()]} – ${hotelTabCheckOut.getDate()} ${englishMonths[hotelTabCheckOut.getMonth()]} • ${hotelTabRooms} Room, ${hotelTabAdults + hotelTabChildren} Guests`}
+                            </p>
+                          </div>
+                          <span className="px-3 py-1 bg-[#f0f3ff] text-[#005ab4] text-xs font-bold rounded-full">
+                            {hotelTabError ? (language === 'ar' ? 'البحث غير متاح' : 'Search unavailable') : `${hotelTabResults.length} ${language === 'ar' ? 'فنادق متاحة' : 'hotels available'}`}
                           </span>
                         </div>
-                        <span className="text-[11px] text-[#006578]">{language === 'ar' ? 'انقر لتعديل التواريخ' : 'Click to edit'}</span>
-                      </div>
 
-                      {/* 4. الغرف والضيوف */}
-                      <div
-                        onClick={() => setHotelGuestsModalOpen(true)}
-                        className="flex flex-col justify-center px-4 py-3 rounded-xl bg-[#f0f3ff] hover:bg-[#e7eefe] transition-colors cursor-pointer"
-                      >
-                        <span className="text-xs text-[#414753]">{language === 'ar' ? 'الغرف والضيوف' : 'Rooms & Guests'}</span>
-                        <div className="flex items-center gap-1 mt-0.5 text-sm font-semibold text-[#151c27]">
-                          <span className="material-symbols-outlined text-[#005ab4] text-[18px]">group</span>
-                          <span className="truncate">{language === 'ar' ? `${hotelTabRooms} غرفة، ${hotelTabAdults + hotelTabChildren} ضيوف` : `${hotelTabRooms} Room, ${hotelTabAdults + hotelTabChildren} Guests`}</span>
-                        </div>
-                        <span className="text-[11px] text-[#414753]">{language === 'ar' ? 'تعديل الغرف والنزلاء' : 'Edit rooms & guests'}</span>
-                      </div>
+                        <HotelBookingPartners language={language} />
+            <FeaturedHotels language={language} destination={hotelTabDestKey} />
 
-                      {/* 5. A large green “ابحث عن فنادق” button */}
-                      <div className="flex items-end">
-                        <button
-                          onClick={handlePerformHotelSearch}
-                          disabled={hotelTabSearching}
-                          className="w-full h-[54px] rounded-xl bg-[#00a86b] hover:bg-[#00925d] text-white text-base font-bold flex items-center justify-center gap-2 shadow-md transition-all active:scale-[0.99] disabled:opacity-60"
-                          type="button"
+                        {hotelTabSearching ? (
+                          <div className="py-16 text-center space-y-3">
+                            <div className="w-10 h-10 border-4 border-[#005ab4] border-t-transparent rounded-full animate-spin mx-auto"></div>
+                            <p className="text-sm text-[#414753]">
+                              {language === 'ar'
+                                ? `جاري البحث عن أفضل الفنادق المتاحة في ${hotelTabDest}...`
+                                : `Searching for best available hotels in ${getHotelDestDisplay(hotelTabDestKey, hotelTabDest)}...`}
+                            </p>
+                          </div>
+                        ) : hotelTabResults.length === 0 ? (
+                          <div className="py-12 text-center bg-slate-50 rounded-2xl p-6 space-y-4 border border-slate-200/60">
+                            <span className="material-symbols-outlined text-slate-400 text-[40px]">hotel</span>
+                            <h3 className="text-base font-bold text-slate-700">
+                              {hotelTabError ? (language === 'ar' ? 'البحث عن الفنادق غير متاح حاليًا' : 'Hotel search is currently unavailable') : (language === 'ar' ? 'لا توجد نتائج لهذه الوجهة' : 'No results for this destination')}
+                            </h3>
+                            <p className="text-xs text-slate-500 max-w-md mx-auto leading-relaxed">
+                              {language === 'ar'
+                                ? 'ابحث لدى الشريك وأدخل الوجهة والتواريخ والعملة مرة أخرى.'
+                                : 'Direct hotel inventory integration is pending partner approval. You can use our authorized partner links below to search accommodation and complete bookings.'}
+                            </p>
+                            <div className="flex flex-col sm:flex-row items-center justify-center gap-3 pt-2">
+                              <a
+                                href="https://klook.tpx.lu/E5xT8bbg"
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="px-5 py-2.5 rounded-xl bg-[#005ab4] text-white text-xs font-bold hover:bg-[#00458d] transition-all shadow-sm flex items-center gap-2"
+                              >
+                                <span className="material-symbols-outlined text-[16px]">open_in_new</span>
+                                <span>استكشف الإقامة على Klook</span>
+                              </a>
+                              <a
+                                href="https://kkday.tpx.lu/m2W8qULR"
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="px-5 py-2.5 rounded-xl bg-[#00a86b] text-white text-xs font-bold hover:bg-[#00925d] transition-all shadow-sm flex items-center gap-2"
+                              >
+                                <span className="material-symbols-outlined text-[16px]">open_in_new</span>
+                                <span>استكشف الإقامة على KKday</span>
+                              </a>
+                            </div>
+                          </div>
+                        ) : (
+                          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                            {hotelTabResults.map((hotel) => (
+                              <div
+                                key={hotel.id}
+                                className="bg-white rounded-2xl overflow-hidden shadow-sm hover:shadow-md transition-all border border-slate-200/80 flex flex-col sm:flex-row gap-4 p-4 items-center"
+                              >
+                                <div className="w-full sm:w-40 h-40 rounded-xl overflow-hidden bg-slate-200 flex-shrink-0 relative flex items-center justify-center">
+                                  {hotel.img ? (
+                                    <img
+                                      key={`hotel-img-${hotel.id}`}
+                                      src={hotel.img}
+                                      alt={hotel.name}
+                                      className="w-full h-full object-cover"
+                                      onError={(e) => {
+                                        (e.target as HTMLElement).style.display = 'none';
+                                        const ph = (e.target as HTMLElement).nextElementSibling as HTMLElement;
+                                        if (ph) ph.style.display = 'flex';
+                                      }}
+                                    />
+                                  ) : null}
+                                  <div className={`absolute inset-0 bg-slate-200 flex items-center justify-center text-slate-500 text-xs font-semibold p-2 text-center ${hotel.img ? 'hidden' : 'flex'}`}>
+                                    صورة الفندق غير متوفرة
+                                  </div>
+                                  <div className="absolute top-2 right-2 bg-white/90 backdrop-blur-md px-2 py-0.5 rounded-full text-xs font-bold text-[#005ab4] shadow-xs z-10">
+                                    ★ {hotel.rating}
+                                  </div>
+                                </div>
+
+                                <div className="flex-1 flex flex-col justify-between space-y-3 w-full">
+                                  <div className="space-y-1">
+                                    <div className="flex items-center justify-between">
+                                      <span className="text-xs text-[#006578] font-bold">{hotel.city} • {hotel.neighborhood}</span>
+                                      <span className="text-[10px] text-slate-500 bg-slate-100 px-2 py-0.5 rounded">{hotel.stars}</span>
+                                    </div>
+                                    <h3 className="font-bold text-base text-[#151c27]">{hotel.name}</h3>
+                                    <p className="text-xs text-slate-600">غرفة مزدوجة • إفطار مشمول • إلغاء مجاني</p>
+                                  </div>
+
+                                  <div className="pt-2 border-t border-slate-100 flex items-center justify-between">
+                                    <div>
+                                      <div className="flex items-baseline gap-1" dir="ltr">
+                                        <span className="text-base font-bold text-[#005ab4]" style={{ fontVariantNumeric: 'tabular-nums' }}>
+                                          {Math.round(hotel.price * currentCurrency.rateToSar)}
+                                        </span>
+                                        <span className="text-[10px] text-slate-500">{currentCurrency.code} / ليلة (شامل الضرائب)</span>
+                                      </div>
+                                      <span className="text-[9px] text-slate-400 block">عبر {hotel.provider} • ضمان أفضل سعر</span>
+                                    </div>
+
+                                    <a
+                                      href={hotel.partnerUrl}
+                                      target="_blank"
+                                      rel="noopener noreferrer"
+                                      className="px-4 py-2.5 rounded-xl bg-[#005ab4] text-white text-xs font-bold hover:bg-[#00458d] transition-all shadow-xs text-center"
+                                    >
+                                      شاهد العرض
+                                    </a>
+                                  </div>
+                                </div>
+                              </div>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                    )}
+
+                    {/* Secondary Partner Referral Banner (Klook & KKday) */}
+                    <div className="w-full bg-[#f0f3ff] rounded-2xl p-5 border border-[#dce2f3] flex flex-col sm:flex-row items-center justify-between gap-4 mt-2">
+                      <div className="space-y-1 text-center sm:text-right">
+                        <h4 className="font-bold text-sm text-[#151c27]">خيارات إضافية لدى شركائنا (Klook & KKday)</h4>
+                        <p className="text-xs text-[#414753]">ابحث عن الأنشطة والإقامة والفعاليات عبر شركائنا المعتمدين.</p>
+                      </div>
+                      <div className="flex items-center gap-2 flex-shrink-0">
+                        <a
+                          href="https://klook.tpx.lu/E5xT8bbg"
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="px-4 py-2 rounded-xl bg-[#005ab4] text-white text-xs font-bold hover:bg-[#00458d] transition-all shadow-xs"
                         >
-                          <span className="material-symbols-outlined text-[20px]">search</span>
-                          <span>{hotelTabSearching ? (language === 'ar' ? 'جاري البحث...' : 'Searching...') : (language === 'ar' ? 'ابحث عن فنادق' : 'Search Hotels')}</span>
-                        </button>
+                          استكشف Klook
+                        </a>
+                        <a
+                          href="https://kkday.tpx.lu/m2W8qULR"
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="px-4 py-2 rounded-xl bg-[#00a86b] text-white text-xs font-bold hover:bg-[#00925d] transition-all shadow-xs"
+                        >
+                          استكشف KKday
+                        </a>
                       </div>
                     </div>
                   </div>
@@ -1405,294 +1670,333 @@ export default function App() {
                   </div>
                 )}
 
-                {/* Hotel Search Results Section (Displayed when searching from Hotel Tab) */}
-                {searchServiceTab === 'hotel' && hotelTabSearched && (
-                  <div className="w-full bg-white rounded-2xl shadow-xl p-6 flex flex-col gap-6 mt-4 animate-in fade-in duration-300">
-                    <div className="flex items-center justify-between pb-3 border-b border-slate-100">
-                      <div>
-                        <h2 className="text-xl font-bold text-[#151c27]">
-                          {language === 'ar'
-                            ? `نتائج البحث في ${hotelTabDest} (${currentCurrency.code})`
-                            : `Search Results in ${getHotelDestDisplay(hotelTabDestKey, hotelTabDest)} (${currentCurrency.code})`}
-                        </h2>
-                        <p className="text-xs text-[#414753]">
-                          {language === 'ar'
-                            ? `الفترة: ${hotelTabCheckIn.getDate()} ${arabicMonths[hotelTabCheckIn.getMonth()]} – ${hotelTabCheckOut.getDate()} ${arabicMonths[hotelTabCheckOut.getMonth()]} • ${hotelTabRooms} غرفة، ${hotelTabAdults + hotelTabChildren} ضيوف`
-                            : `Period: ${hotelTabCheckIn.getDate()} ${englishMonths[hotelTabCheckIn.getMonth()]} – ${hotelTabCheckOut.getDate()} ${englishMonths[hotelTabCheckOut.getMonth()]} • ${hotelTabRooms} Room, ${hotelTabAdults + hotelTabChildren} Guests`}
-                        </p>
-                      </div>
-                      <span className="px-3 py-1 bg-[#f0f3ff] text-[#005ab4] text-xs font-bold rounded-full">
-                        {language === 'ar' ? `${hotelTabResults.length} فنادق متاحة` : `${hotelTabResults.length} Hotels available`}
-                      </span>
-                    </div>
 
-                    {hotelTabSearching ? (
-                      <div className="py-16 text-center space-y-3">
-                        <div className="w-10 h-10 border-4 border-[#005ab4] border-t-transparent rounded-full animate-spin mx-auto"></div>
-                        <p className="text-sm text-[#414753]">
-                          {language === 'ar'
-                            ? `جاري البحث عن أفضل الفنادق المتاحة في ${hotelTabDest}...`
-                            : `Searching for best available hotels in ${getHotelDestDisplay(hotelTabDestKey, hotelTabDest)}...`}
-                        </p>
-                      </div>
-                    ) : hotelTabError ? (
-                      <div className="py-12 text-center bg-slate-50 rounded-2xl p-6 space-y-3 border border-red-100">
-                        <p className="text-sm text-red-600 font-bold">{hotelTabError}</p>
-                        <button
-                          onClick={handlePerformHotelSearch}
-                          className="px-6 py-2.5 bg-[#005ab4] text-white text-xs font-bold rounded-xl"
-                          type="button"
-                        >
-                          {language === 'ar' ? 'إعادة المحاولة' : 'Retry'}
-                        </button>
-                      </div>
-                    ) : hotelTabResults.length === 0 ? (
-                      <div className="py-16 text-center bg-slate-50 rounded-2xl p-6 space-y-3">
-                        <span className="material-symbols-outlined text-slate-300 text-[40px]">hotel</span>
-                        <h3 className="text-base font-bold text-slate-700">
-                          {language === 'ar' ? 'لا توجد فنادق متاحة لهذه الوجهة' : 'No hotels available for this destination'}
-                        </h3>
-                        <p className="text-xs text-slate-500">
-                          {language === 'ar' ? 'جرب تغيير تواريخ الوصول والمغادرة أو اختيار وجهة أخرى.' : 'Try changing check-in/check-out dates or selecting another destination.'}
-                        </p>
-                      </div>
-                    ) : (
-                      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                        {hotelTabResults.map((hotel) => (
-                          <div
-                            key={hotel.id}
-                            className="bg-white rounded-2xl overflow-hidden shadow-sm hover:shadow-md transition-all border border-slate-200/80 flex flex-col sm:flex-row gap-4 p-4 items-center"
-                          >
-                            <div className="w-full sm:w-40 h-40 rounded-xl overflow-hidden bg-slate-200 flex-shrink-0 relative flex items-center justify-center">
-                              {hotel.img ? (
-                                <img
-                                  key={`hotel-img-${hotel.id}`}
-                                  src={hotel.img}
-                                  alt={hotel.name}
-                                  className="w-full h-full object-cover"
-                                  onError={(e) => {
-                                    (e.target as HTMLElement).style.display = 'none';
-                                    const ph = (e.target as HTMLElement).nextElementSibling as HTMLElement;
-                                    if (ph) ph.style.display = 'flex';
-                                  }}
-                                />
-                              ) : null}
-                              <div className={`absolute inset-0 bg-slate-200 flex items-center justify-center text-slate-500 text-xs font-semibold p-2 text-center ${hotel.img ? 'hidden' : 'flex'}`}>
-                                صورة الفندق غير متوفرة
-                              </div>
-                              <div className="absolute top-2 right-2 bg-white/90 backdrop-blur-md px-2 py-0.5 rounded-full text-xs font-bold text-[#005ab4] shadow-xs z-10">
-                                ★ {hotel.rating}
-                              </div>
-                            </div>
 
-                            <div className="flex-1 flex flex-col justify-between space-y-3 w-full">
-                              <div className="space-y-1">
-                                <div className="flex items-center justify-between">
-                                  <span className="text-xs text-[#006578] font-bold">{hotel.city} • {hotel.neighborhood}</span>
-                                  <span className="text-[10px] text-slate-500 bg-slate-100 px-2 py-0.5 rounded">{hotel.stars}</span>
-                                </div>
-                                <h3 className="font-bold text-base text-[#151c27]">{hotel.name}</h3>
-                                <p className="text-xs text-slate-600">غرفة مزدوجة • إفطار مشمول • إلغاء مجاني</p>
-                              </div>
+                {/* Redesigned Metasearch Results Section */}
+                {flightSearchPerformed && (() => {
+                  const filteredFlights = flightsList.filter((f) => {
+                    const convertedPrice = f.price * currentCurrency.rateToSar;
+                    if (convertedPrice > filterMaxPrice) return false;
+                    if (filterStops === 'direct' && f.duration !== 'مباشر') return false;
+                    if (filterStops === '1' && f.duration !== 'توقف واحد') return false;
+                    if (filterStops === '2+' && !f.duration.includes('توقفان') && f.duration === 'مباشر') return false;
+                    if (filterAirline !== 'all' && f.airline !== filterAirline) return false;
+                    return true;
+                  }).sort((a, b) => {
+                    const priceA = a.price * currentCurrency.rateToSar;
+                    const priceB = b.price * currentCurrency.rateToSar;
+                    const durA = a.durationMinutes ?? Infinity;
+                    const durB = b.durationMinutes ?? Infinity;
+                    if (flightSortBy === 'cheapest') return priceA - priceB;
+                    if (flightSortBy === 'fastest') return durA - durB;
+                    if (flightSortBy === 'recommended') return (durA * 0.4 + priceA * 0.06) - (durB * 0.4 + priceB * 0.06);
+                    return priceA - priceB;
+                  });
 
-                              <div className="pt-2 border-t border-slate-100 flex items-center justify-between">
-                                <div>
-                                  <div className="flex items-baseline gap-1" dir="ltr">
-                                    <span className="text-base font-bold text-[#005ab4]" style={{ fontVariantNumeric: 'tabular-nums' }}>
-                                      {Math.round(hotel.price * currentCurrency.rateToSar)}
-                                    </span>
-                                    <span className="text-[10px] text-slate-500">{currentCurrency.code} / ليلة (شامل الضرائب)</span>
-                                  </div>
-                                  <span className="text-[9px] text-slate-400 block">عبر {hotel.provider} • ضمان أفضل سعر</span>
-                                </div>
-
-                                <a
-                                  href={hotel.partnerUrl}
-                                  target="_blank"
-                                  rel="noopener noreferrer"
-                                  className="px-4 py-2.5 rounded-xl bg-[#005ab4] text-white text-xs font-bold hover:bg-[#00458d] transition-all shadow-xs text-center"
-                                >
-                                  شاهد العرض
-                                </a>
-                              </div>
-                            </div>
+                  return (
+                    <div className="w-full bg-[#f8fafc] rounded-3xl shadow-xl p-6 lg:p-8 flex flex-col gap-6 mt-6 animate-in fade-in duration-300 border border-slate-200/90">
+                      {/* Results Header */}
+                      <div className="bg-white rounded-2xl p-5 shadow-sm border border-slate-200/80 flex flex-col md:flex-row items-center justify-between gap-4">
+                        <div className="flex items-center gap-4">
+                          <div className="w-12 h-12 rounded-2xl bg-[#005ab4]/10 text-[#005ab4] flex items-center justify-center font-bold shadow-xs">
+                            <span className="material-symbols-outlined text-[24px]">flight_takeoff</span>
                           </div>
-                        ))}
-                      </div>
-                    )}
-                  </div>
-                )}
-
-                {/* Wego-style Results Section using Precise CSS Grid Layout */}
-                {flightSearchPerformed && (
-                  <div className="w-full bg-white rounded-2xl shadow-xl p-6 flex flex-col gap-6 mt-4 animate-in fade-in duration-300">
-                    <div className="flex flex-col gap-2 pb-4 border-b border-slate-100">
-                      <div className="flex items-center justify-between">
-                        <h2 className="text-xl font-bold text-[#151c27]">نتائج البحث عن رحلات الطيران ({currentCurrency.code})</h2>
-                        <div className="flex items-center gap-2">
-                          <button
-                            onClick={() => {
-                              const title = `رحلة متعددة الوجهات`;
-                              const query = `multi-city`;
-                              subscribePriceAlert('flight', title, query, flightsList[0]?.price || 750);
-                            }}
-                            className="px-3 py-1 bg-[#f0f3ff] text-[#005ab4] text-xs font-bold rounded-full hover:bg-[#e2e8f8] transition-all flex items-center gap-1"
-                          >
-                            <span className="material-symbols-outlined text-[14px]">notifications</span>
-                            <span>تفعيل تنبيه السعر</span>
-                          </button>
-                          <span className="px-3 py-1 bg-[#f0f3ff] text-[#005ab4] text-xs font-bold rounded-full">
-                            {flightsList.length} عروض متاحة
-                          </span>
-                        </div>
-                      </div>
-                      <p className="text-xs text-[#414753]">
-                        {tripType === 'multi-city'
-                          ? `بحث متعدد الوجهات (${multiCitySegments.map((s) => `${s.origin.code} ➔ ${s.destination.code}`).join(' | ')})`
-                          : `من ${originAirport.cityAr} (${originAirport.code}) إلى ${destinationAirport.cityAr} (${destinationAirport.code})`}
-                      </p>
-                      <div className="px-4 py-2 bg-amber-50 rounded-xl text-xs text-amber-900 border border-amber-200/60 font-medium">
-                        ℹ️ الأسعار محولة بناءً على العملة المختارة ({currentCurrency.nameAr}) وقابلة للتغيير وتُحدَّث لدى موقع الحجز.
-                      </div>
-                    </div>
-
-                    {searchingFlights ? (
-                      <div className="py-16 text-center space-y-3">
-                        <div className="w-10 h-10 border-4 border-[#005ab4] border-t-transparent rounded-full animate-spin mx-auto"></div>
-                        <p className="text-sm text-[#414753]">جاري جلب الأسعار والتحويل للعملة ({currentCurrency.code})...</p>
-                      </div>
-                    ) : flightError ? (
-                      <div className="py-12 text-center bg-slate-50 rounded-2xl p-6 space-y-4 border border-red-100">
-                        <div className="w-12 h-12 rounded-full bg-red-100 text-red-600 flex items-center justify-center mx-auto">
-                          <span className="material-symbols-outlined text-[24px]">error</span>
-                        </div>
-                        <div className="space-y-1">
-                          <h4 className="font-bold text-base text-red-700">تعذر جلب الرحلات</h4>
-                          <p className="text-xs text-slate-600 max-w-md mx-auto">{flightError}</p>
-                        </div>
-                        {configErrorDetails && (
-                          <div className="p-4 bg-amber-50 rounded-xl text-xs text-amber-900 border border-amber-200 text-right space-y-2 max-w-lg mx-auto">
-                            <div className="font-bold">⚠️ إعدادات مطلوبة على الخادم:</div>
-                            <div>متغير البيئة المفقود: <code className="font-mono bg-amber-100 px-1 rounded">{configErrorDetails.tokenVariable}</code></div>
-                            <div>{configErrorDetails.message}</div>
-                            <div className="text-slate-600 pt-1">الرجاء إضافة المفتاح إلى خسك أو متغيرات البيئة لإتمام الاتصال بـ Travelpayouts Data API.</div>
+                          <div>
+                            <div className="flex items-center gap-2">
+                              <h2 className="text-xl font-extrabold text-[#151c27]" dir="ltr">
+                                {originAirport.code} ➔ {destinationAirport.code}
+                              </h2>
+                              <span className="px-2.5 py-0.5 bg-[#f0f3ff] text-[#005ab4] text-xs font-bold rounded-full">
+                                {flightError ? (language === 'ar' ? 'البحث غير متاح' : 'Search unavailable') : `${filteredFlights.length} ${language === 'ar' ? 'عروض متاحة' : 'offers available'}`}
+                              </span>
+                            </div>
+                            <p className="text-xs text-[#414753] mt-1">
+                              {tripType === 'multi-city'
+                                ? `رحلة متعددة الوجهات | ${travelersDisplayString}`
+                                : `من ${originAirport.cityAr} إلى ${destinationAirport.cityAr} | ${formattedDatesDisplay} | ${travelersDisplayString}`}
+                            </p>
                           </div>
-                        )}
-                        <button
-                          onClick={() => handlePerformFlightSearch('price')}
-                          className="px-6 py-2.5 bg-[#005ab4] text-white text-xs font-bold rounded-xl"
-                        >
-                          إعادة المحاولة
-                        </button>
-                      </div>
-                    ) : flightsList.length === 0 ? (
-                      <div className="py-16 text-center space-y-6 bg-slate-50 rounded-2xl p-6">
-                        <span className="material-symbols-outlined text-slate-300 text-[40px]">flight_takeoff</span>
-                        <div className="space-y-2">
-                          <h4 className="font-bold text-base text-slate-700">لا توجد رحلات مطابقة لهذا المسار حالياً</h4>
-                          <p className="text-xs text-slate-500">جرب البحث بوجهة أو تواريخ أخرى، أو استكشف خيارات الشركاء المعتمدين أدناه:</p>
                         </div>
-                        <div className="flex flex-wrap justify-center gap-3 pt-2">
+
+                        <div className="flex items-center gap-3 flex-wrap">
                           <a
-                            href="https://kiwi.tpx.lu/66qLX2jh"
+                            href={partnerSearchUrl || buildAviasalesSearchUrl({ origin: originAirport.code, destination: destinationAirport.code, departureDate: formatDateToYYYYMMDD(departureDate), returnDate: tripType === 'one-way' ? '' : formatDateToYYYYMMDD(returnDate), adults, children: childrenCount, infants, cabinClass })}
                             target="_blank"
                             rel="noopener noreferrer"
-                            className="px-5 py-2.5 bg-[#006578] text-white text-xs font-bold rounded-xl hover:bg-[#004e5d] transition-colors"
+                            className="px-4 py-2 bg-[#005ab4] text-white text-xs font-bold rounded-xl hover:bg-[#00458d] transition-all flex items-center gap-1.5 shadow-md"
                           >
-                            البحث لدى Kiwi.com
+                            <span>البحث لدى Aviasales</span>
+                            <span className="material-symbols-outlined text-[16px]">open_in_new</span>
                           </a>
                         </div>
                       </div>
-                    ) : (
-                      <div className="grid grid-cols-1 gap-4">
-                        {flightsList.map((flight) => (
-                          <div
-                            key={flight.id}
-                            className="bg-white rounded-2xl p-5 shadow-sm hover:shadow-md transition-all border border-slate-200/80 grid grid-cols-1 md:grid-cols-[220px_130px_180px_130px_160px_150px] items-center gap-4"
-                          >
-                            {/* 1. Airline Column */}
-                            <div className="flex items-center gap-3">
-                              {flight.airlineLogo ? (
-                                <img
-                                  src={flight.airlineLogo}
-                                  alt={flight.airline}
-                                  className="w-12 h-12 rounded-xl object-contain bg-[#f0f3ff] p-1 shadow-xs"
-                                  onError={(e) => {
-                                    (e.target as HTMLElement).style.display = 'none';
-                                  }}
-                                />
-                              ) : (
-                                <div className="w-12 h-12 rounded-xl bg-[#f0f3ff] flex items-center justify-center font-bold text-[#005ab4] font-mono text-base shadow-xs">
-                                  {flight.code}
-                                </div>
-                              )}
-                              <div className="min-w-0">
-                                <h3 className="font-bold text-sm text-[#151c27] truncate">{flight.airline}</h3>
-                                {flight.flightNo ? (
-                                  <span className="text-xs text-slate-500 block truncate" dir="ltr">{flight.flightNo}</span>
-                                ) : (
-                                  <span className="text-xs text-slate-400 block">رحلة مجدولة</span>
-                                )}
-                              </div>
-                            </div>
 
-                            {/* 2. Departure Column (Right of route in RTL) */}
-                            <div className="flex flex-col items-center justify-center text-center">
-                              <span className="text-[10px] text-slate-400 font-semibold mb-0.5">المغادرة</span>
-                              <span className="text-base font-bold text-[#151c27] tracking-tight" style={{ fontVariantNumeric: 'tabular-nums' }} dir="ltr">
-                                {flight.depTime}
-                              </span>
-                              <span className="text-xs text-slate-500 font-medium" dir="ltr">{flight.depCode}</span>
-                            </div>
+                      {/* Main 3-Column Metasearch Layout */}
+                      <div className="grid grid-cols-1 lg:grid-cols-4 gap-6 items-start">
+                        {/* Right Sidebar: Filters Panel (RTL) */}
+                        <div className="lg:col-span-1 bg-white rounded-2xl p-5 shadow-sm border border-slate-200/80 flex flex-col gap-6 sticky top-4">
+                          <div className="flex items-center justify-between pb-3 border-b border-slate-100">
+                            <h3 className="font-bold text-sm text-[#151c27] flex items-center gap-2">
+                              <span className="material-symbols-outlined text-[18px] text-[#005ab4]">tune</span>
+                              <span>تصفية النتائج</span>
+                            </h3>
+                            <button
+                              onClick={() => {
+                                setFilterStops('all');
+                                setFilterAirline('all');
+                                setFilterMaxPrice(15000);
+                              }}
+                              className="text-xs text-[#005ab4] hover:underline font-semibold"
+                            >
+                              إعادة تعيين
+                            </button>
+                          </div>
 
-                            {/* 3. Flight Route & Stops Column (Fixed width 180px) */}
-                            <div className="flex flex-col items-center justify-center text-center px-2">
-                              <span className="text-xs text-[#006578] font-medium">{flight.duration}</span>
-                              <div className="w-full relative flex items-center my-1.5">
-                                <div className="w-full h-0.5 bg-[#dce2f3]"></div>
-                                <span className="material-symbols-outlined text-[#005ab4] text-[18px] absolute inset-x-0 mx-auto -top-2 bg-white px-1">flight</span>
-                              </div>
-                              <span className="text-[10px] text-slate-400">مباشر / عبر الترانزيت</span>
-                            </div>
-
-                            {/* 4. Arrival Column (Left of route in RTL, equal width 130px) */}
-                            <div className="flex flex-col items-center justify-center text-center">
-                              <span className="text-[10px] text-slate-400 font-semibold mb-0.5">الوصول</span>
-                              <span className="text-base font-bold text-[#151c27] tracking-tight" style={{ fontVariantNumeric: 'tabular-nums' }} dir="ltr">
-                                {flight.arrTime}
-                              </span>
-                              <span className="text-xs text-slate-500 font-medium" dir="ltr">{flight.arrCode}</span>
-                            </div>
-
-                            {/* 5. Price Column */}
-                            <div className="text-right flex flex-col items-end">
-                              <div className="flex items-baseline gap-1 justify-end" dir="ltr">
-                                <span className="text-xl font-bold text-[#005ab4]" style={{ fontVariantNumeric: 'tabular-nums' }}>
-                                  {Math.round(flight.price * currentCurrency.rateToSar)}
-                                </span>
-                                <span className="text-xs text-slate-600">{currentCurrency.code}</span>
-                              </div>
-                              <span className="text-[10px] text-slate-500 block">عبر {flight.bookingProvider}</span>
-                              <span className="text-[10px] text-slate-400 block">{flight.priceType}</span>
-                            </div>
-
-                            {/* 6. Action Button Column: «عرض الرحلات لدى الشريك» */}
-                            <div className="flex justify-end md:justify-center">
-                              <a
-                                href={flight.partnerUrl}
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                className="w-full md:w-auto px-4 py-2.5 rounded-xl bg-[#005ab4] text-white text-xs font-bold hover:bg-[#00458d] transition-all shadow-sm text-center"
-                              >
-                                عرض الرحلات لدى الشريك
-                              </a>
+                          {/* Stops Filter */}
+                          <div className="flex flex-col gap-2.5">
+                            <label className="text-xs font-bold text-[#151c27]">المحطات (الترانزيت)</label>
+                            <div className="grid grid-cols-2 gap-2">
+                              {[
+                                { id: 'all', label: 'الكل' },
+                                { id: 'direct', label: 'مباشر فقط' },
+                                { id: '1', label: 'توقف واحد' },
+                                { id: '2+', label: 'توقفان أو أكثر' },
+                              ].map((stopOpt) => (
+                                <button
+                                  key={stopOpt.id}
+                                  onClick={() => setFilterStops(stopOpt.id)}
+                                  className={`px-3 py-2 rounded-xl text-xs font-semibold transition-all border text-center ${
+                                    filterStops === stopOpt.id
+                                      ? 'bg-[#005ab4] text-white border-[#005ab4] shadow-xs'
+                                      : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
+                                  }`}
+                                  type="button"
+                                >
+                                  {stopOpt.label}
+                                </button>
+                              ))}
                             </div>
                           </div>
-                        ))}
+
+                          {/* Price Range Slider */}
+                          <div className="flex flex-col gap-2.5">
+                            <div className="flex items-center justify-between text-xs">
+                              <span className="font-bold text-[#151c27]">الحد الأقصى للسعر</span>
+                              <span className="font-mono text-[#005ab4] font-bold" dir="ltr">
+                                {filterMaxPrice} {currentCurrency.code}
+                              </span>
+                            </div>
+                            <input
+                              type="range"
+                              min="200"
+                              max="15000"
+                              step="100"
+                              value={filterMaxPrice}
+                              onChange={(e) => setFilterMaxPrice(Number(e.target.value))}
+                              className="w-full accent-[#005ab4] cursor-pointer"
+                            />
+                            <div className="flex justify-between text-[10px] text-slate-400">
+                              <span>200 {currentCurrency.code}</span>
+                              <span>15,000+ {currentCurrency.code}</span>
+                            </div>
+                          </div>
+
+                          {/* Partner Source Info */}
+                          <div className="p-3.5 bg-[#f0f3ff] rounded-xl text-xs text-[#005ab4] border border-[#dce2f3] space-y-1.5">
+                            <div className="font-bold flex items-center gap-1">
+                              <span className="material-symbols-outlined text-[16px]">verified</span>
+                              <span>شركاء الحجز المعتمدون</span>
+                            </div>
+                            <p className="text-[11px] text-[#414753] leading-relaxed">
+                              يمكنك مراجعة التوفر والسعر النهائي لدى مزوّد الحجز.
+                            </p>
+                          </div>
+                        </div>
+
+                        {/* Center & Left: Sort Bar and Results List */}
+                        <div className="lg:col-span-3 flex flex-col gap-4">
+                          {/* Sort Bar Tabs */}
+                          <div className="bg-white rounded-2xl p-2 shadow-sm border border-slate-200/80 flex items-center justify-between flex-wrap gap-2">
+                            <div className="flex items-center gap-1.5 flex-wrap">
+                              {[
+                                { id: 'cheapest', label: 'الأرخص سعراً', icon: 'payments' },
+                                { id: 'fastest', label: 'الأسرع وصولاً', icon: 'bolt' },
+                                { id: 'recommended', label: 'الموصى به (الأفضل)', icon: 'thumb_up' },
+                              ].map((tab) => (
+                                <button
+                                  key={tab.id}
+                                  onClick={() => setFlightSortBy(tab.id as any)}
+                                  className={`px-4 py-2.5 rounded-xl text-xs font-bold transition-all flex items-center gap-2 ${
+                                    flightSortBy === tab.id
+                                      ? 'bg-[#005ab4] text-white shadow-md'
+                                      : 'bg-slate-50 text-slate-600 hover:bg-slate-100 border border-slate-200/60'
+                                  }`}
+                                  type="button"
+                                >
+                                  <span className="material-symbols-outlined text-[16px]">{tab.icon}</span>
+                                  <span>{tab.label}</span>
+                                </button>
+                              ))}
+                            </div>
+                            <div className="text-xs text-slate-500 px-2 font-medium">
+                              ترتيب حسب: <strong className="text-[#151c27]">{flightSortBy === 'cheapest' ? 'الأرخص' : flightSortBy === 'fastest' ? 'الأسرع' : 'الموصى به'}</strong>
+                            </div>
+                          </div>
+
+                          {/* Results Display */}
+                          {searchingFlights ? (
+                            <div className="py-20 text-center space-y-3 bg-white rounded-2xl shadow-sm border border-slate-200">
+                              <div className="w-12 h-12 border-4 border-[#005ab4] border-t-transparent rounded-full animate-spin mx-auto"></div>
+                              <p className="text-sm text-[#414753] font-medium">جاري البحث عن أسعار الرحلات المرجعية ({currentCurrency.code})...</p>
+                            </div>
+                          ) : flightError ? (
+                            <div className="py-16 text-center bg-white rounded-2xl p-6 space-y-4 border border-red-100 shadow-sm">
+                              <div className="w-12 h-12 rounded-full bg-red-100 text-red-600 flex items-center justify-center mx-auto">
+                                <span className="material-symbols-outlined text-[24px]">error</span>
+                              </div>
+                              <h4 className="font-bold text-base text-red-700">تعذر جلب الرحلات</h4>
+                              <p className="text-xs text-slate-600 max-w-md mx-auto">{flightError}</p>
+                              <button
+                                onClick={() => handlePerformFlightSearch('price')}
+                                className="px-6 py-2.5 bg-[#005ab4] text-white text-xs font-bold rounded-xl shadow-md"
+                              >
+                                إعادة المحاولة
+                              </button>
+                            </div>
+                          ) : filteredFlights.length === 0 ? (
+                            <div className="py-16 text-center space-y-6 bg-white rounded-2xl p-8 border border-slate-200 shadow-sm">
+                              <div className="w-16 h-16 rounded-2xl bg-[#f0f3ff] text-[#005ab4] flex items-center justify-center mx-auto shadow-xs">
+                                <span className="material-symbols-outlined text-[32px]">flight_takeoff</span>
+                              </div>
+                              <div className="space-y-2 max-w-xl mx-auto">
+                                <h4 className="font-bold text-lg text-[#151c27]">
+                                  {language === 'ar' ? (flexibleFlightSearch ? 'لا توجد أسعار مرجعية ضمن 7 أيام من تواريخك' : 'لا توجد أسعار مرجعية لهذه التواريخ') : (flexibleFlightSearch ? 'No reference fares within 7 days of your dates' : 'No reference fares for these dates')}
+                                </h4>
+                                <p className="text-xs text-[#414753] leading-relaxed">
+                                  {language === 'ar' ? 'يمكنك التحقق من التوفر والعملة لدى Aviasales.' : 'Check availability and currency directly with Aviasales.'}
+                                </p>
+                              </div>
+
+                              <div className="flex flex-wrap justify-center gap-3 pt-2">
+                                {tripType !== 'multi-city' && !flexibleFlightSearch && adults === 1 && !childrenCount && !infants && cabinClass === 'economy' && (
+                                  <button type="button" onClick={() => handlePerformFlightSearch('price', true)} className="rounded-xl border border-[#005ab4] bg-white px-4 py-3 text-sm font-bold text-[#005ab4]">
+                                    {language === 'ar' ? 'البحث قبل أو بعد 7 أيام' : 'Search within ±7 days'}
+                                  </button>
+                                )}
+                                <a
+                                  href={partnerSearchUrl || buildAviasalesSearchUrl({ origin: originAirport.code, destination: destinationAirport.code, departureDate: formatDateToYYYYMMDD(departureDate), returnDate: tripType === 'one-way' ? '' : formatDateToYYYYMMDD(returnDate), adults, children: childrenCount, infants, cabinClass })}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="px-6 py-3 bg-[#005ab4] text-white text-sm font-bold rounded-xl hover:bg-[#00458d] transition-all shadow-md flex items-center gap-2"
+                                >
+                                  <span>البحث لدى Aviasales</span>
+                                  <span className="material-symbols-outlined text-[18px]">open_in_new</span>
+                                </a>
+                              </div>
+                            </div>
+                          ) : (
+                            <div className="flex flex-col gap-4">
+                              {flexibleFlightSearch && <p className="rounded-lg bg-blue-50 p-3 text-sm text-slate-700">{language === 'ar' ? 'أسعار مرجعية لتواريخ قريبة. راجع التواريخ المبينة لكل عرض.' : 'Reference fares for nearby dates. Check the dates shown on each fare.'}</p>}
+                              {filteredFlights.map((flight) => (
+                                <div
+                                  key={flight.id}
+                                  className="bg-white rounded-2xl p-5 shadow-sm hover:shadow-md transition-all border border-slate-200/90 grid grid-cols-1 md:grid-cols-[200px_120px_160px_120px_150px_140px] items-center gap-4 group"
+                                >
+                                  {/* 1. Airline Column */}
+                                  <div className="flex items-center gap-3">
+                                    {flight.airlineLogo ? (
+                                      <img
+                                        src={flight.airlineLogo}
+                                        alt={flight.airline}
+                                        className="w-12 h-12 rounded-xl object-contain bg-[#f0f3ff] p-1 shadow-xs"
+                                        onError={(e) => {
+                                          (e.target as HTMLElement).style.display = 'none';
+                                        }}
+                                      />
+                                    ) : (
+                                      <div className="w-12 h-12 rounded-xl bg-[#f0f3ff] flex items-center justify-center font-bold text-[#005ab4] font-mono text-base shadow-xs">
+                                        {flight.code}
+                                      </div>
+                                    )}
+                                    <div className="min-w-0">
+                                      <h3 className="font-bold text-sm text-[#151c27] truncate">{flight.airline}</h3>
+                                      <span className="text-xs text-slate-500 block truncate font-mono" dir="ltr">{flight.flightNo || 'مجدولة'}</span>
+                                    </div>
+                                  </div>
+
+                                  {/* 2. Departure Column */}
+                                  <div className="flex flex-col items-center justify-center text-center">
+                                    <span className="text-[10px] text-slate-400 font-semibold mb-0.5">المغادرة</span>
+                                    <span className="text-base font-extrabold text-[#151c27] tracking-tight" style={{ fontVariantNumeric: 'tabular-nums' }} dir="ltr">
+                                      {flight.depTime}
+                                    </span>
+                                    <span className="text-xs text-slate-500 font-bold" dir="ltr">{flight.depCode}</span>
+                                    <span className="text-xs text-slate-500" dir="ltr">{flight.departureDate}{flight.returnDate && ' / ' + flight.returnDate}</span>
+                                  </div>
+
+                                  {/* 3. Route & Duration Column */}
+                                  <div className="flex flex-col items-center justify-center text-center px-2">
+                                    <span className="text-xs text-[#006578] font-bold">{flight.duration}</span>
+                                    <div className="w-full relative flex items-center my-1.5">
+                                      <div className="w-full h-0.5 bg-[#dce2f3]"></div>
+                                      <span className="material-symbols-outlined text-[#005ab4] text-[18px] absolute inset-x-0 mx-auto -top-2 bg-white px-1">flight</span>
+                                    </div>
+                                    <span className="text-[10px] text-slate-400">مباشر / ترانزيت</span>
+                                  </div>
+
+                                  {/* 4. Arrival Column */}
+                                  <div className="flex flex-col items-center justify-center text-center">
+                                    <span className="text-[10px] text-slate-400 font-semibold mb-0.5">الوصول</span>
+                                    <span className="text-base font-extrabold text-[#151c27] tracking-tight" style={{ fontVariantNumeric: 'tabular-nums' }} dir="ltr">
+                                      {flight.arrTime}
+                                    </span>
+                                    <span className="text-xs text-slate-500 font-bold" dir="ltr">{flight.arrCode}</span>
+                                  </div>
+
+                                  {/* 5. Price Column */}
+                                  <div className="text-right flex flex-col items-end">
+                                    <div className="flex items-baseline gap-1 justify-end" dir="ltr">
+                                      <span className="text-xl font-extrabold text-[#005ab4]" style={{ fontVariantNumeric: 'tabular-nums' }}>
+                                        {Math.round(flight.price * currentCurrency.rateToSar)}
+                                      </span>
+                                      <span className="text-xs text-slate-600 font-bold">{currentCurrency.code}</span>
+                                    </div>
+                                                                         {flight.airlineLogo ? (
+                                       <img
+                                         src={flight.airlineLogo}
+                                         alt={flight.airline}
+                                         className="w-6 h-6 rounded-md object-contain bg-[#f0f3ff] p-0.5 mt-1"
+                                         onError={(e) => {
+                                           (e.target as HTMLElement).style.display = 'none';
+                                         }}
+                                       />
+                                     ) : (
+                                       <span className="text-[10px] text-slate-500 block font-medium">{flight.airline}</span>
+                                     )}
+                                    <span className="text-[10px] text-slate-400 block">{flight.priceType}</span>
+                                  </div>
+
+                                  {/* 6. Action Button Column */}
+                                  <div className="flex justify-end md:justify-center">
+                                    <a
+                                      href={flight.partnerUrl || partnerSearchUrl}
+                                      target="_blank"
+                                      rel="noopener noreferrer"
+                                      className="w-full md:w-auto px-4 py-2.5 rounded-xl bg-[#005ab4] text-white text-xs font-bold hover:bg-[#00458d] transition-all shadow-md text-center flex items-center justify-center gap-1.5"
+                                    >
+                                      <span>اختر</span>
+                                      <span className="material-symbols-outlined text-[14px]">open_in_new</span>
+                                    </a>
+                                  </div>
+                                </div>
+                              ))}
+                            </div>
+                          )}
+                        </div>
                       </div>
-                    )}
-                  </div>
-                )}
+                    </div>
+                  );
+                })()}
               </div>
             </section>
 
@@ -1705,7 +2009,7 @@ export default function App() {
                 </div>
               </div>
 
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+              <div className="grid grid-cols-1 md:grid-cols-3 lg:grid-cols-3 xl:grid-cols-6 gap-4">
                 <div className="p-6 rounded-2xl bg-gradient-to-br from-[#005ab4]/10 via-white to-[#006578]/10 border border-[#afecff] shadow-sm flex flex-col justify-between gap-4">
                   <div className="flex items-center gap-3">
                     <div className="w-12 h-12 rounded-xl bg-[#d6e3ff] text-[#005ab4] flex items-center justify-center shadow-sm">
@@ -1771,133 +2075,79 @@ export default function App() {
                     <span className="material-symbols-outlined text-[16px]">open_in_new</span>
                   </a>
                 </div>
-              </div>
-            </section>
 
-            {/* Section: «اكتشف إقامتك القادمة» */}
-            <section className="w-full max-w-7xl mx-auto px-5 py-12 space-y-6">
-              <div className="flex flex-col gap-2">
-                <h2 className="text-2xl md:text-3xl font-bold text-[#151c27]">اكتشف إقامتك القادمة</h2>
-                <p className="text-sm text-[#414753]">استكشف أفضل الفنادق وأماكن الإقامة الفاخرة مع أسعار محدثة وتتبع فندقي موثوق.</p>
-              </div>
-
-              {/* Destination Tabs */}
-              <div className="flex items-center gap-2 overflow-x-auto pb-2 scrollbar-none">
-                {hotelDestinationTabs.map((tab) => {
-                  const isActive = homepageHotelDest === tab.key;
-                  return (
-                    <button
-                      key={tab.key}
-                      onClick={() => {
-                        setHomepageHotelDest(tab.key);
-                        setHomepageHotelsLimit(12);
-                      }}
-                      className={`px-5 py-2.5 rounded-xl text-sm font-bold whitespace-nowrap transition-all ${
-                        isActive
-                          ? 'bg-[#005ab4] text-white shadow-sm'
-                          : 'bg-white text-[#414753] hover:bg-slate-100 border border-slate-200/80'
-                      }`}
-                      type="button"
-                    >
-                      {tab.label}
-                    </button>
-                  );
-                })}
-              </div>
-
-              {/* Loading / Error / Empty States */}
-              {homepageHotelsLoading ? (
-                <div className="py-16 text-center space-y-3 bg-white rounded-2xl shadow-sm">
-                  <div className="w-10 h-10 border-4 border-[#005ab4] border-t-transparent rounded-full animate-spin mx-auto"></div>
-                  <p className="text-sm text-[#414753]">جاري تحميل الفنادق...</p>
-                </div>
-              ) : homepageHotelsError ? (
-                <div className="py-12 text-center bg-white rounded-2xl shadow-sm p-6 space-y-3 border border-red-100">
-                  <p className="text-sm text-red-600 font-bold">{homepageHotelsError}</p>
-                  <button
-                    onClick={() => fetchHomepageHotels(homepageHotelDest)}
-                    className="px-4 py-2 bg-[#005ab4] text-white text-xs font-bold rounded-xl"
-                  >
-                    إعادة المحاولة
-                  </button>
-                </div>
-              ) : homepageHotelsList.length === 0 ? (
-                <div className="py-16 text-center bg-white rounded-2xl shadow-sm p-6 space-y-2">
-                  <span className="material-symbols-outlined text-slate-300 text-[40px]">hotel</span>
-                  <p className="text-sm text-slate-600">لا توجد فنادق متاحة لهذه الوجهة حالياً.</p>
-                </div>
-              ) : (
-                <div className="space-y-6">
-                  {/* Grid: Desktop 4 cards per row, Tablet 2-3, Mobile 1-2 */}
-                  <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-5">
-                    {homepageHotelsList.slice(0, homepageHotelsLimit).map((hotel) => (
-                      <div
-                        key={hotel.id}
-                        className="bg-white rounded-2xl overflow-hidden shadow-sm hover:shadow-md transition-all border border-slate-200/80 flex flex-col justify-between group"
-                      >
-                        <div className="relative h-48 overflow-hidden bg-slate-100">
-                          <img
-                            src={hotel.img}
-                            alt={hotel.name}
-                            className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
-                            onError={(e) => {
-                              (e.target as HTMLElement).style.display = 'none';
-                            }}
-                          />
-                          <div className="absolute top-3 right-3 bg-white/90 backdrop-blur-md px-2.5 py-1 rounded-full text-xs font-bold text-[#005ab4] shadow-xs flex items-center gap-1">
-                            <span>★ {hotel.rating}</span>
-                          </div>
-                          <div className="absolute top-3 left-3 bg-[#151c27]/80 backdrop-blur-md px-2.5 py-1 rounded-full text-[10px] font-bold text-white">
-                            {hotel.stars}
-                          </div>
-                        </div>
-
-                        <div className="p-4 flex flex-col gap-3 flex-1 justify-between">
-                          <div className="space-y-1">
-                            <span className="text-[10px] text-[#006578] font-bold uppercase tracking-wider block">{hotel.city} • {hotel.neighborhood}</span>
-                            <h3 className="font-bold text-sm text-[#151c27] line-clamp-1 group-hover:text-[#005ab4] transition-colors">{hotel.name}</h3>
-                          </div>
-
-                          <div className="pt-3 border-t border-slate-100 flex items-center justify-between">
-                            <div>
-                              <div className="flex items-baseline gap-1" dir="ltr">
-                                <span className="text-base font-bold text-[#005ab4]" style={{ fontVariantNumeric: 'tabular-nums' }}>
-                                  {Math.round(hotel.price * currentCurrency.rateToSar)}
-                                </span>
-                                <span className="text-[10px] text-slate-500">{currentCurrency.code} / ليلة</span>
-                              </div>
-                              <span className="text-[9px] text-slate-400 block">عبر {hotel.provider}</span>
-                            </div>
-
-                            <a
-                              href={hotel.partnerUrl}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              className="px-3.5 py-2 rounded-xl bg-[#005ab4] text-white text-xs font-bold hover:bg-[#00458d] transition-all shadow-xs text-center"
-                            >
-                              عرض الفندق
-                            </a>
-                          </div>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-
-                  {/* Pagination: «عرض المزيد» */}
-                  {homepageHotelsList.length > homepageHotelsLimit && (
-                    <div className="text-center pt-4">
-                      <button
-                        onClick={() => setHomepageHotelsLimit((prev) => prev + 4)}
-                        className="px-8 py-3 rounded-xl bg-white hover:bg-slate-50 text-[#005ab4] text-sm font-bold border border-[#005ab4]/20 shadow-sm transition-all"
-                        type="button"
-                      >
-                        عرض المزيد ({homepageHotelsList.length - homepageHotelsLimit} متبقي)
-                      </button>
+                <div className="p-6 rounded-2xl bg-white border border-slate-100 shadow-sm flex flex-col justify-between gap-4">
+                  <div className="flex items-center gap-3">
+                    <div className="w-12 h-12 rounded-xl bg-amber-100 text-amber-700 flex items-center justify-center shadow-sm">
+                      <span className="material-symbols-outlined text-[26px]">gavel</span>
                     </div>
-                  )}
+                    <div>
+                      <h3 className="text-base font-bold text-[#151c27]">تعويضات الرحلات (AirHelp)</h3>
+                      <span className="text-xs text-amber-700 font-semibold">تعويض حتى 600€ عن التأخير والإلغاء</span>
+                    </div>
+                  </div>
+                  <p className="text-sm text-[#414753]">احصل على تعويضك المالي في حال تأخر أو إلغاء رحلتك الجوية.</p>
+                  <a
+                    href="https://airhelp.tpx.lu/PLQj9OIx"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="w-full h-11 rounded-xl bg-amber-600 text-white text-xs font-bold flex items-center justify-center gap-2 hover:bg-amber-700 transition-all text-center shadow-sm"
+                  >
+                    <span>فحص التعويض لدى AirHelp</span>
+                    <span className="material-symbols-outlined text-[16px]">open_in_new</span>
+                  </a>
                 </div>
-              )}
+
+                <div className="p-6 rounded-2xl bg-white border border-slate-100 shadow-sm flex flex-col justify-between gap-4">
+                  <div className="flex items-center gap-3">
+                    <div className="w-12 h-12 rounded-xl bg-orange-100 text-orange-600 flex items-center justify-center shadow-sm">
+                      <span className="material-symbols-outlined text-[26px]">local_activity</span>
+                    </div>
+                    <div>
+                      <h3 className="text-base font-bold text-[#151c27]">الأنشطة والجولات (KKday)</h3>
+                      <span className="text-xs text-orange-600 font-semibold">جولات سياحية وأنشطة حول العالم</span>
+                    </div>
+                  </div>
+                  <p className="text-sm text-[#414753]">احجز أجمل الأنشطة والفعاليات السياحية بكل سهولة وأمان.</p>
+                  <a
+                    href="https://kkday.tpx.lu/m2W8qULR"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="w-full h-11 rounded-xl bg-orange-500 text-white text-xs font-bold flex items-center justify-center gap-2 hover:bg-orange-600 transition-all text-center shadow-sm"
+                  >
+                    <span>استكشف الأنشطة لدى KKday</span>
+                    <span className="material-symbols-outlined text-[16px]">open_in_new</span>
+                  </a>
+                </div>
+
+                <div className="p-6 rounded-2xl bg-white border border-slate-100 shadow-sm flex flex-col justify-between gap-4">
+                  <div className="flex items-center gap-3">
+                    <div className="w-12 h-12 rounded-xl bg-emerald-100 text-emerald-700 flex items-center justify-center shadow-sm">
+                      <span className="material-symbols-outlined text-[26px]">verified</span>
+                    </div>
+                    <div>
+                      <h3 className="text-base font-bold text-[#151c27]">تعويضات الطيران (Compensair)</h3>
+                      <span className="text-xs text-emerald-700 font-semibold">مطالبة تعويض الرحلات المتأخرة</span>
+                    </div>
+                  </div>
+                  <p className="text-sm text-[#414753]">احصل على تعويضك حتى 600 يورو عند تأخير أو إلغاء رحلتك.</p>
+                  <a
+                    href="https://compensair.tpx.lu/ccOwgcza"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="w-full h-11 rounded-xl bg-emerald-600 text-white text-xs font-bold flex items-center justify-center gap-2 hover:bg-emerald-700 transition-all text-center shadow-sm"
+                  >
+                    <span>فحص التعويض لدى Compensair</span>
+                    <span className="material-symbols-outlined text-[16px]">open_in_new</span>
+                  </a>
+                </div>
+              </div>
             </section>
+
+            <div className="mx-auto w-full max-w-7xl space-y-5 px-4 py-8">
+              <HotelBookingPartners language={language} />
+              <WorldwideHotelDirectory language={language} />
+            </div>
           </div>
         )}
 
@@ -1910,8 +2160,11 @@ export default function App() {
                 <span className="material-symbols-outlined text-[24px]">hotel</span>
                 <h1 className="text-2xl md:text-3xl font-bold text-[#151c27]">حجز الفنادق وأماكن الإقامة</h1>
               </div>
-              <p className="text-sm text-[#414753]">ابحث في آلاف الفنادق الموثوقة مع أفضل الأسعار وتأكيد الحجز الفوري عبر شركائنا المعتمدين.</p>
+              <p className="text-sm text-[#414753]">ابحث عن أماكن الإقامة. يكتمل الحجز لدى الشريك، وقد يحصل AraboAir على عمولة.</p>
             </div>
+
+            <HotelBookingPartners language={language} />
+            <FeaturedHotels language={language} destination={hotelTabDestKey} />
 
             {/* Dedicated Hotel Search Form */}
             <div className="bg-white rounded-2xl p-6 md:p-8 shadow-xl border border-slate-200/80 space-y-6">
@@ -1980,7 +2233,7 @@ export default function App() {
                   نتائج البحث في {hotelTabDest} ({currentCurrency.code})
                 </h2>
                 <span className="px-3 py-1 bg-[#f0f3ff] text-[#005ab4] text-xs font-bold rounded-full">
-                  {hotelTabResults.length} فنادق متاحة
+                  {hotelTabError ? 'البحث غير متاح' : `${hotelTabResults.length} فنادق متاحة`}
                 </span>
               </div>
 
@@ -2065,82 +2318,6 @@ export default function App() {
           </div>
         )}
 
-        {/* Tab: Price Alerts Manager View & User Account Section */}
-        {activeTab === 'price-alerts' && (
-          <div className="max-w-4xl mx-auto px-5 py-8 space-y-6">
-            <div className="bg-white rounded-2xl p-8 shadow-sm space-y-6">
-              <div className="flex items-center justify-between pb-4 border-b border-slate-100">
-                <div className="flex items-center gap-3">
-                  <div className="w-12 h-12 rounded-xl bg-[#f0f3ff] text-[#005ab4] flex items-center justify-center">
-                    <span className="material-symbols-outlined text-[26px]">notifications_active</span>
-                  </div>
-                  <div>
-                    <h1 className="text-2xl font-bold text-[#151c27]">حساب المستخدم - تنبيهات الأسعار والإشعارات</h1>
-                    <p className="text-sm text-[#414753]">إدارة ومراجعة كل التنبيهات المحفوظة وتغيرات الأسعار في حسابك.</p>
-                  </div>
-                </div>
-                <span className="px-3 py-1 bg-[#f0f3ff] text-[#005ab4] text-xs font-bold rounded-full">
-                  {priceAlerts.length} تنبيه نشط
-                </span>
-              </div>
-
-              {priceAlerts.length === 0 ? (
-                <div className="py-16 text-center space-y-3 bg-slate-50 rounded-2xl">
-                  <span className="material-symbols-outlined text-slate-300 text-[40px]">notifications_off</span>
-                  <h4 className="font-bold text-base text-slate-700">لا توجد تنبيهات أسعار مفعلة حالياً</h4>
-                  <p className="text-xs text-slate-500">قم بتفعيل تنبيهات الأسعار من نتائج بحث الرحلات أو صفحة الفنادق.</p>
-                  <button
-                    onClick={() => setActiveTab('home')}
-                    className="px-6 py-2.5 bg-[#005ab4] text-white text-xs font-bold rounded-xl"
-                  >
-                    البحث عن رحلات وفنادق
-                  </button>
-                </div>
-              ) : (
-                <div className="grid grid-cols-1 gap-4">
-                  {priceAlerts.map((alert) => (
-                    <div
-                      key={alert.id}
-                      className="p-5 rounded-2xl bg-white border border-slate-200/80 shadow-sm flex flex-col md:flex-row items-start md:items-center justify-between gap-4 hover:shadow-md transition-all"
-                    >
-                      <div className="flex items-center gap-4">
-                        <div className="w-12 h-12 rounded-xl bg-[#f0f3ff] text-[#005ab4] flex items-center justify-center font-bold">
-                          <span className="material-symbols-outlined text-[22px]">
-                            {alert.type === 'flight' ? 'flight' : 'hotel'}
-                          </span>
-                        </div>
-                        <div className="space-y-1">
-                          <div className="flex items-center gap-2">
-                            <h3 className="font-bold text-base text-[#151c27]">{alert.title}</h3>
-                            <span className="px-2.5 py-0.5 rounded bg-emerald-50 text-emerald-700 text-[10px] font-bold">نشط</span>
-                          </div>
-                          <p className="text-xs text-[#006578] font-semibold">{alert.statusText}</p>
-                          <span className="text-[10px] text-slate-400">تاريخ الإنشاء: {alert.createdAt}</span>
-                        </div>
-                      </div>
-
-                      <div className="flex items-center justify-between w-full md:w-auto gap-6 pt-3 md:pt-0 border-t md:border-t-0 border-slate-100">
-                        <div className="text-left">
-                          <span className="text-xs text-slate-400 block">السعر الحالي المتابَع</span>
-                          <span className="text-lg font-bold text-[#005ab4]" dir="ltr" style={{ fontVariantNumeric: 'tabular-nums' }}>
-                            {Math.round(alert.currentPrice * (currentCurrency.rateToSar))} {currentCurrency.code}
-                          </span>
-                        </div>
-                        <button
-                          onClick={() => removePriceAlert(alert.id)}
-                          className="w-10 h-10 rounded-xl bg-red-50 text-red-600 flex items-center justify-center hover:bg-red-100 transition-colors"
-                          title="حذف التنبيه"
-                        >
-                          <span className="material-symbols-outlined text-[18px]">delete</span>
-                        </button>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </div>
-          </div>
-        )}
 
         {/* Tab: AI Assistant View */}
         {activeTab === 'ai-assistant' && (
@@ -2285,7 +2462,7 @@ export default function App() {
                 onClick={confirmAiSearch}
                 className="px-6 py-2.5 rounded-xl bg-[#005ab4] text-white text-xs font-bold hover:bg-[#00458d] transition-colors shadow-sm"
               >
-                تأكيد وبدء البحث الفوري
+                تأكيد وبدء البحث
               </button>
             </div>
           </div>
@@ -2648,25 +2825,17 @@ export default function App() {
               </button>
             </div>
             <div className="space-y-2 max-h-[60vh] overflow-y-auto">
-              {[
-                { key: 'makkah', nameAr: 'مكة المكرمة' },
-                { key: 'madinah', nameAr: 'المدينة المنورة' },
-                { key: 'jeddah', nameAr: 'جدة' },
-                { key: 'riyadh', nameAr: 'الرياض' },
-                { key: 'dubai', nameAr: 'دبي' },
-                { key: 'istanbul', nameAr: 'إسطنبول' },
-                { key: 'marrakesh', nameAr: 'مراكش' },
-              ].map((city) => (
+              {featuredHotelCities.map((city) => (
                 <div
                   key={city.key}
                   onClick={() => {
-                    setHotelTabDest(city.nameAr);
+                    setHotelTabDest(city.ar);
                     setHotelTabDestKey(city.key);
                     setHotelDestPickerOpen(false);
                   }}
                   className="p-3.5 rounded-xl bg-white hover:bg-slate-50 border border-slate-100 cursor-pointer flex items-center justify-between font-bold text-sm text-[#151c27]"
                 >
-                  <span>{city.nameAr}</span>
+                  <span>{language === 'ar' ? city.ar : city.en}</span>
                   <span className="material-symbols-outlined text-[#005ab4] text-[18px]">chevron_left</span>
                 </div>
               ))}
@@ -2750,7 +2919,7 @@ export default function App() {
             </div>
           </div>
           <div className="pt-6 border-t border-[#e2e8f8] flex flex-col md:flex-row items-center justify-between gap-4 text-[#414753] text-xs">
-            <p>© 2025 AraboAir Travel Intelligence. نظام بحث Wego الفوري.</p>
+            <p>© AraboAir Travel Intelligence.</p>
           </div>
         </div>
       </footer>
