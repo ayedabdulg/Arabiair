@@ -54,10 +54,11 @@ export const KLOOK_CITIES: Record<string, string> = {
   abha: '703442', 'أبها': '703442', 'ابها': '703442',
   yanbu: '701429', 'ينبع': '701429',
   cairo: '284', 'القاهرة': '284',
+  baku: '342', 'باكو': '342',
 };
 
 export const KLOOK_CITY_TITLES: Record<string, string> = {
   '701877': 'Mecca', '701873': 'Medina', '701613': 'Jeddah', '701697': 'Riyadh',
   '78': 'Dubai', '186': 'Istanbul', '289': 'Marrakech', '701771': 'Dammam', '18433': 'Casablanca',
-  '703413': 'AlUla', '703433': 'Khobar', '703442': 'Abha', '701429': 'Yanbu', '284': 'Cairo',
+  '703413': 'AlUla', '703433': 'Khobar', '703442': 'Abha', '701429': 'Yanbu', '284': 'Cairo', '342': 'Baku',
 };

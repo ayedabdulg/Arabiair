@@ -2099,6 +2099,33 @@ export default function App() {
               </div>
             </section>
 
+            {/* Section: Mid-year holiday destinations (links to static hotel guides) */}
+            <section className="w-full max-w-7xl mx-auto px-5 pt-8">
+              <div className="mb-4">
+                <h2 className="text-2xl font-bold text-[#151c27]">{language === 'ar' ? 'وجهات إجازة منتصف العام' : 'Mid-year holiday destinations'}</h2>
+                <p className="text-sm text-[#414753]">{language === 'ar' ? 'أفكار لرحلتك القادمة: فنادق وجولات وكل ما تحتاجه في مكان واحد' : 'Ideas for your next trip: hotels, tours and essentials in one place'}</p>
+              </div>
+              <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3">
+                {[
+                  { slug: 'alula', name: 'العلا', note: 'منتجعات الصحراء في أجمل مواسمها', img: 'https://upload.wikimedia.org/wikipedia/commons/thumb/1/13/Al_Ula_%286748577917%29.jpg/500px-Al_Ula_%286748577917%29.jpg' },
+                  { slug: 'riyadh', name: 'الرياض', note: 'موسم الرياض والفعاليات', img: 'https://upload.wikimedia.org/wikipedia/commons/thumb/2/20/Riyadh_Skyline.jpg/500px-Riyadh_Skyline.jpg' },
+                  { slug: 'dubai', name: 'دبي', note: 'الأقرب للعائلات', img: 'https://upload.wikimedia.org/wikipedia/commons/thumb/1/1b/Dubai_Skyline_and_Burj_Khalifa_-_25072008.jpg/500px-Dubai_Skyline_and_Burj_Khalifa_-_25072008.jpg' },
+                  { slug: 'istanbul', name: 'إسطنبول', note: 'الأكثر طلبًا في الشتاء', img: 'https://upload.wikimedia.org/wikipedia/commons/thumb/c/cb/Historical_peninsula_and_modern_skyline_of_Istanbul.jpg/500px-Historical_peninsula_and_modern_skyline_of_Istanbul.jpg' },
+                  { slug: 'baku', name: 'باكو', note: 'أجواء شتوية وجبال', img: 'https://upload.wikimedia.org/wikipedia/commons/thumb/2/2e/Flame_towers_from_Baku_boulevard.JPG/500px-Flame_towers_from_Baku_boulevard.JPG' },
+                  { slug: 'cairo', name: 'القاهرة', note: 'رحلة اقتصادية للعائلة', img: 'https://upload.wikimedia.org/wikipedia/commons/thumb/d/db/Cairo_From_Tower_%28cropped%29.jpg/500px-Cairo_From_Tower_%28cropped%29.jpg' }
+                ].map(d => (
+                  <a key={d.slug} href={`/hotels/${d.slug}/`} className="group rounded-2xl overflow-hidden bg-white border border-[#e2e8f8] shadow-sm hover:shadow-md transition-all">
+                    <div className="h-28 overflow-hidden"><img src={d.img} alt={d.name} loading="lazy" className="w-full h-full object-cover group-hover:scale-105 transition-transform" /></div>
+                    <div className="p-3">
+                      <div className="font-bold text-[#151c27]">{d.name}</div>
+                      <div className="text-xs text-[#414753]">{d.note}</div>
+                    </div>
+                  </a>
+                ))}
+              </div>
+              <a href="/hotels/" className="inline-block mt-3 text-sm font-bold text-[#005ab4] hover:underline">{language === 'ar' ? 'كل أدلة الوجهات ←' : 'All destination guides →'}</a>
+            </section>
+
             {/* Section: Secondary Travel Services Grid including Kiwitaxi, Localrent & Airalo */}
             <section className="w-full max-w-7xl mx-auto px-5 py-8">
               <div className="flex items-center justify-between mb-4">
@@ -3041,6 +3068,7 @@ export default function App() {
             <a href="/hotels/yanbu/" className="text-[#005ab4] hover:underline">فنادق ينبع</a>
             <a href="/hotels/cairo/" className="text-[#005ab4] hover:underline">فنادق القاهرة</a>
             <a href="/hotels/istanbul/" className="text-[#005ab4] hover:underline">فنادق إسطنبول</a>
+            <a href="/hotels/baku/" className="text-[#005ab4] hover:underline">فنادق باكو</a>
             <a href="/hotels/marrakech/" className="text-[#005ab4] hover:underline">فنادق مراكش</a>
             <a href="/hotels/" className="text-[#005ab4] hover:underline">كل أدلة الفنادق</a>
           </nav>
