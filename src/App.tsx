@@ -445,6 +445,24 @@ function FeaturedHotels({ language, destination, stay }: { language: string; des
   );
 }
 
+function InstallmentBadge({ language, kind = 'flight' }: { language: string; kind?: 'flight' | 'hotel' }) {
+  const ar = language === 'ar';
+  const partners = kind === 'flight' ? (ar ? 'مثل Trip.com وطيران ناس' : 'such as Trip.com and flynas') : (ar ? 'مثل Trip.com' : 'such as Trip.com');
+  return (
+    <div className="w-full rounded-xl border border-emerald-200 bg-gradient-to-l from-emerald-50 to-teal-50 px-4 py-3 flex items-start gap-3" dir={ar ? 'rtl' : 'ltr'}>
+      <span className="material-symbols-outlined text-emerald-700 text-[24px] shrink-0">credit_card</span>
+      <div className="text-start">
+        <p className="text-sm font-bold text-emerald-900">
+          {ar ? `💳 قسّطها مع تابي أو تمارا لدى شركائنا ${partners}` : `💳 Split it with Tabby or Tamara at partners ${partners}`}
+        </p>
+        <p className="text-xs text-emerald-800/80 mt-0.5">
+          {ar ? 'خيار التقسيط يظهر في صفحة الدفع لدى الشريك عند توفره، وتخضع الموافقة لشروط تابي أو تمارا.' : 'The installment option appears on the partner\'s checkout page when available, subject to Tabby/Tamara approval.'}
+        </p>
+      </div>
+    </div>
+  );
+}
+
 function KlookTours({ language, city }: { language: string; city?: string }) {
   const arabic = language === 'ar';
   const cityId = KLOOK_TOUR_CITIES[(city || '').toLowerCase()];
@@ -1459,6 +1477,7 @@ export default function App() {
                         <span>{searchingFlights ? (language === 'ar' ? 'جاري البحث...' : 'Searching...') : (language === 'ar' ? 'ابحث عن رحلات' : 'Search Flights')}</span>
                       </button>
                     </div>
+                    <InstallmentBadge language={language} kind="flight" />
                   </div>
                 ) : searchServiceTab === 'hotel' ? (
                   /* Dedicated Rounded Hotel Search Panel & Search Results / Empty State with Secondary Partner Referral Banner */
@@ -1550,6 +1569,7 @@ export default function App() {
                           </span>
                         </div>
 
+                        <InstallmentBadge language={language} kind="hotel" />
                         <HotelBookingPartners language={language} />
                         <KlookTours language={language} city={hotelTabDestKey} />
                         <FeaturedHotels language={language} destination={hotelTabDestKey} stay={{ checkIn: formatDateToYYYYMMDD(hotelTabCheckIn), checkOut: formatDateToYYYYMMDD(hotelTabCheckOut), guests: hotelTabAdults + hotelTabChildren, rooms: hotelTabRooms }} />
@@ -2240,6 +2260,7 @@ export default function App() {
               <p className="text-sm text-[#414753]">ابحث عن أماكن الإقامة. يكتمل الحجز لدى الشريك، وقد يحصل AraboAir على عمولة.</p>
             </div>
 
+            <InstallmentBadge language={language} kind="hotel" />
             <HotelBookingPartners language={language} />
             <KlookTours language={language} city={hotelTabDestKey} />
             <FeaturedHotels language={language} destination={hotelTabDestKey} stay={{ checkIn: formatDateToYYYYMMDD(hotelTabCheckIn), checkOut: formatDateToYYYYMMDD(hotelTabCheckOut), guests: hotelTabAdults + hotelTabChildren, rooms: hotelTabRooms }} />
