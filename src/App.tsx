@@ -3025,6 +3025,10 @@ export default function App() {
               </p>
             </div>
           </div>
+          <nav className="mb-8 flex flex-wrap gap-x-6 gap-y-2 text-sm font-bold" aria-label="أدلة الفنادق">
+            <a href="/hotels/makkah/" className="text-[#005ab4] hover:underline">فنادق مكة القريبة من الحرم</a>
+            <a href="/hotels/madinah/" className="text-[#005ab4] hover:underline">فنادق المدينة المنورة</a>
+          </nav>
           <div className="pt-6 border-t border-[#e2e8f8] flex flex-col md:flex-row items-center justify-between gap-4 text-[#414753] text-xs">
             <p>© AraboAir Travel Intelligence.</p>
           </div>
