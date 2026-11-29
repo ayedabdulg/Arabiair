@@ -389,7 +389,7 @@ Respond helpfully in fluent, professional Arabic.`;
       const departurePeriods = flexible ? months(departureDate) : [departureDate];
       const returnPeriods = flexible && returnDate ? months(returnDate) : [returnDate];
       const attempts = await Promise.allSettled(departurePeriods.flatMap(depart => returnPeriods.map(async back => {
-        const query = new URLSearchParams({ origin: orig, destination: dest, departure_at: depart, one_way: String(!back), cy: currency.toLowerCase(), sorting: 'price', limit: flexible ? '200' : '30' });
+        const query = new URLSearchParams({ origin: orig, destination: dest, departure_at: depart, one_way: String(!back), currency: currency.toLowerCase(), sorting: 'price', limit: flexible ? '200' : '30' });
         if (back) query.set('return_at', back);
         const response = await fetch('https://api.travelpayouts.com/aviasales/v3/prices_for_dates?' + query, {
           headers: { 'X-Access-Token': TRAVELPAYOUTS_API_TOKEN },

@@ -80,8 +80,12 @@ export default function WorldwideHotelDirectory({ language }: { language: string
               <article key={id} className="flex min-w-0 flex-col items-start gap-2 rounded-xl border border-slate-200 bg-white p-4">
                 <p className="text-xs text-slate-600">{city ? tr('بالقرب من ', 'Near ') + city + ' · ' : ''}{countryNames.of(code) ?? code}</p>
                 <h3 className="break-words text-base font-bold text-slate-900" dir="auto">{name}</h3>
-                <a href={'https://www.openstreetmap.org/?mlat=' + lat + '&mlon=' + lon + '#map=16/' + lat + '/' + lon}
-                  target="_blank" rel="noopener noreferrer" className="mt-auto rounded-lg bg-blue-50 px-3 py-2 text-sm font-bold text-blue-800">{tr('الموقع على الخريطة', 'View on map')}</a>
+                <div className="mt-auto flex flex-wrap gap-2">
+                  <a href={'/go/hotel?' + new URLSearchParams({ name, city })}
+                    target="_blank" rel="nofollow sponsored noopener" className="rounded-lg bg-blue-700 px-3 py-2 text-sm font-bold text-white">{tr('احجز عبر Klook', 'Book on Klook')}</a>
+                  <a href={'https://www.openstreetmap.org/?mlat=' + lat + '&mlon=' + lon + '#map=16/' + lat + '/' + lon}
+                    target="_blank" rel="noopener noreferrer" className="rounded-lg bg-blue-50 px-3 py-2 text-sm font-bold text-blue-800">{tr('الموقع على الخريطة', 'View on map')}</a>
+                </div>
               </article>
             ))}
           </div>

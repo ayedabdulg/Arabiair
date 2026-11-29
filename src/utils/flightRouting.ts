@@ -93,13 +93,13 @@ export function buildAviasalesParams(params: FlightSearchParams): string {
  * for the exact selected route with all parameters preserved.
  *
  * Example Output:
- * One-way: https://www.aviasales.com/search/JED1511RUH1?marker=unsKatJC
- * Round-trip: https://www.aviasales.com/search/JED1511RUH22111?marker=unsKatJC
- * Business: https://www.aviasales.com/search/JED1511RUH2211c1?marker=unsKatJC
+ * One-way: https://www.aviasales.com/search/JED1511RUH1?marker=777343
+ * Round-trip: https://www.aviasales.com/search/JED1511RUH22111?marker=777343
+ * Business: https://www.aviasales.com/search/JED1511RUH2211c1?marker=777343
  */
 export function buildAviasalesSearchUrl(params: FlightSearchParams): string {
   const aviasalesParams = buildAviasalesParams(params);
-  const cleanMarker = params.marker || 'unsKatJC';
+  const cleanMarker = params.marker || '777343';
   const whiteLabel = params.whiteLabelUrl;
 
   if (whiteLabel && whiteLabel.trim()) {

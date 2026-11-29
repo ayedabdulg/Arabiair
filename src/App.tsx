@@ -189,6 +189,31 @@ const AIRPORTS_DATA: Airport[] = [
   { code: 'AKL', cityAr: 'أوكلاند', nameAr: 'مطار أوكلاند الدولي', countryAr: 'نيوزيلندا', cityEn: 'Auckland', countryEn: 'New Zealand' },
 ];
 
+interface StayParams {
+  checkIn?: string;
+  checkOut?: string;
+  guests?: number;
+  rooms?: number;
+}
+
+// Klook city IDs used by the Travelpayouts tours widget (same IDs as Klook hotel search).
+const KLOOK_TOUR_CITIES: Record<string, string> = {
+  makkah: '701877', madinah: '701873', jeddah: '701613', riyadh: '701697',
+  dubai: '78', istanbul: '186', marrakesh: '289', marrakech: '289',
+};
+
+// Affiliate booking link for a hotel (or a whole city when no hotel name is given).
+// /go/hotel is handled by the Cloudflare Worker and redirects to Klook via Travelpayouts.
+function hotelStayLink(city: string, hotelName: string, stay?: StayParams): string {
+  const params = new URLSearchParams({ city });
+  if (hotelName) params.set('name', hotelName);
+  if (stay?.checkIn) params.set('in', stay.checkIn);
+  if (stay?.checkOut) params.set('out', stay.checkOut);
+  if (stay?.guests) params.set('guests', String(stay.guests));
+  if (stay?.rooms) params.set('rooms', String(stay.rooms));
+  return '/go/hotel?' + params.toString();
+}
+
 interface HotelDirectoryProperty {
   en: string;
   ar?: string;
@@ -370,7 +395,7 @@ const featuredHotelCities: HotelDirectoryCity[] = [
   ] },
 ];
 
-function FeaturedHotels({ language, destination }: { language: string; destination?: string }) {
+function FeaturedHotels({ language, destination, stay }: { language: string; destination?: string; stay?: StayParams }) {
   const [cityKey, setCityKey] = useState('all');
   const [query, setQuery] = useState('');
   const [limit, setLimit] = useState(12);
@@ -392,7 +417,7 @@ function FeaturedHotels({ language, destination }: { language: string; destinati
     <section className="space-y-4" aria-label={translate('دليل الفنادق', 'Hotel directory')}>
       <div>
         <h2 className="text-xl font-bold text-slate-900">{translate('دليل الفنادق', 'Hotel directory')}</h2>
-        <p className="mt-1 text-sm text-slate-600">{translate('تحقق من السعر والتوفر لتواريخك على موقع الفندق.', 'Check rates and availability for your dates on the hotel website.')}</p>
+        <p className="mt-1 text-sm text-slate-600">{translate('تحقق من السعر والتوفر لتواريخك لدى شريكنا Klook.', 'Check rates and availability for your dates with our partner Klook.')}</p>
       </div>
       {!destination && (
         <div className="flex flex-wrap gap-2" aria-label={translate('فلترة حسب المدينة', 'Filter by city')}>
@@ -411,11 +436,36 @@ function FeaturedHotels({ language, destination }: { language: string; destinati
           <article key={property.url} className="flex flex-col items-start gap-2 rounded-xl border border-slate-200 bg-white p-4">
             <p className="text-xs text-slate-600">{translate(city.ar, city.en)}</p>
             <h3 className="text-base font-bold text-slate-900" dir="auto">{translate(property.ar || property.en, property.en)}</h3>
-            <a href={property.url} target="_blank" rel="noopener noreferrer" className="mt-auto rounded-lg bg-blue-50 px-3 py-2 text-sm font-bold text-blue-800">{translate('موقع الفندق', 'Hotel website')}</a>
+            <a href={hotelStayLink(city.en, property.en, stay)} target="_blank" rel="nofollow sponsored noopener" className="mt-auto rounded-lg bg-blue-50 px-3 py-2 text-sm font-bold text-blue-800">{translate('احجز عبر Klook', 'Book on Klook')}</a>
           </article>
         ))}
       </div>
       {limit < results.length && <button type="button" onClick={() => setLimit(current => current + 12)} className="rounded-lg border border-blue-700 px-4 py-2 text-sm font-bold text-blue-800">{translate('عرض المزيد من الفنادق', 'Show more hotels')}</button>}
+    </section>
+  );
+}
+
+function KlookTours({ language, city }: { language: string; city?: string }) {
+  const arabic = language === 'ar';
+  const cityId = KLOOK_TOUR_CITIES[(city || '').toLowerCase()];
+  const ref = React.useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const box = ref.current;
+    if (!box || !cityId) return;
+    box.innerHTML = '';
+    const script = document.createElement('script');
+    script.async = true;
+    script.charset = 'utf-8';
+    script.src = `https://tpwgt.com/content?currency=SAR&trs=580360&shmarker=777343&locale=en&city_id=${cityId}&category=2&amount=3&powered_by=true&campaign_id=137&promo_id=4497`;
+    box.appendChild(script);
+    return () => { box.innerHTML = ''; };
+  }, [cityId]);
+  if (!cityId) return null;
+  return (
+    <section className="rounded-2xl border border-slate-200 bg-white p-4" aria-label={arabic ? 'جولات وأنشطة' : 'Tours and activities'}>
+      <h2 className="text-lg font-bold text-slate-900">{arabic ? 'جولات وأنشطة من Klook' : 'Tours & activities from Klook'}</h2>
+      <p className="mt-1 text-sm text-slate-600">{arabic ? 'احجز جولتك لدى شريكنا Klook، والسعر النهائي يظهر على موقعه.' : 'Book with our partner Klook; the final price is shown on their site.'}</p>
+      <div ref={ref} dir="ltr" className="mt-3 min-h-[120px]" />
     </section>
   );
 }
@@ -435,7 +485,7 @@ function HotelBookingPartners({ language }: { language: string }) {
 }
 
 export default function App() {
-  const API_BASE = import.meta.env.DEV ? '' : (import.meta as any).env?.VITE_API_URL || '';
+  const API_BASE = ''; // API routes are served by the Cloudflare Worker on the same domain
   const [language, setLanguage] = useState<'ar' | 'en'>('ar');
   const [activeTab, setActiveTab] = useState<'home' | 'flights' | 'hotels' | 'ai-assistant' | 'my-trips'>('home');
   const [searchModeTab, setSearchModeTab] = useState<'normal' | 'ai'>('normal');
@@ -583,7 +633,7 @@ export default function App() {
       if (data.success) {
         setHotelTabResults(data.hotels || []);
       } else {
-        setHotelTabError('تعذر جلب نتائج الفنادق.');
+        setHotelTabError('تعذّر التحقق من التوفر لهذه التواريخ.');
         setHotelTabResults([]);
       }
     } catch (err) {
@@ -703,6 +753,21 @@ export default function App() {
   };
 
   const handlePerformFlightSearch = async (sortPref = 'price', flexible = false) => {
+    if (tripType !== 'multi-city') {
+      const whiteLabelUrl = buildAviasalesSearchUrl({
+        origin: originAirport.code,
+        destination: destinationAirport.code,
+        departureDate: formatDateToYYYYMMDD(departureDate),
+        returnDate: tripType === 'one-way' ? '' : formatDateToYYYYMMDD(returnDate),
+        adults,
+        children: childrenCount,
+        infants,
+        cabinClass,
+        whiteLabelUrl: 'https://flights.araboair.com',
+      });
+      window.location.href = `${whiteLabelUrl}?currency=${currentCurrency.code.toLowerCase()}&locale=${language === 'en' ? 'en' : 'ar'}`;
+      return;
+    }
     const currentSeq = ++searchSeq.current;
     setFlexibleFlightSearch(flexible);
     setSearchingFlights(true);
@@ -1485,7 +1550,8 @@ export default function App() {
                         </div>
 
                         <HotelBookingPartners language={language} />
-            <FeaturedHotels language={language} destination={hotelTabDestKey} />
+                        <KlookTours language={language} city={hotelTabDestKey} />
+                        <FeaturedHotels language={language} destination={hotelTabDestKey} stay={{ checkIn: formatDateToYYYYMMDD(hotelTabCheckIn), checkOut: formatDateToYYYYMMDD(hotelTabCheckOut), guests: hotelTabAdults + hotelTabChildren, rooms: hotelTabRooms }} />
 
                         {hotelTabSearching ? (
                           <div className="py-16 text-center space-y-3">
@@ -1500,22 +1566,22 @@ export default function App() {
                           <div className="py-12 text-center bg-slate-50 rounded-2xl p-6 space-y-4 border border-slate-200/60">
                             <span className="material-symbols-outlined text-slate-400 text-[40px]">hotel</span>
                             <h3 className="text-base font-bold text-slate-700">
-                              {hotelTabError ? (language === 'ar' ? 'البحث عن الفنادق غير متاح حاليًا' : 'Hotel search is currently unavailable') : (language === 'ar' ? 'لا توجد نتائج لهذه الوجهة' : 'No results for this destination')}
+                              {hotelTabError ? (language === 'ar' ? 'تعذّر التحقق من التوفر لهذه التواريخ' : 'We could not check availability for these dates') : (language === 'ar' ? 'لا توجد نتائج لهذه الوجهة' : 'No results for this destination')}
                             </h3>
                             <p className="text-xs text-slate-500 max-w-md mx-auto leading-relaxed">
                               {language === 'ar'
-                                ? 'ابحث لدى الشريك وأدخل الوجهة والتواريخ والعملة مرة أخرى.'
-                                : 'Direct hotel inventory integration is pending partner approval. You can use our authorized partner links below to search accommodation and complete bookings.'}
+                                ? 'تصفّح فنادق المدينة في الدليل أعلاه، أو ابحث عن إقامة لدى شريكنا. يتحقق الزائر من السعر والتوفر لدى الشريك قبل الحجز.'
+                                : 'Browse the city hotels in the directory above, or search stays with our partner. Prices and availability are confirmed on the partner site.'}
                             </p>
                             <div className="flex flex-col sm:flex-row items-center justify-center gap-3 pt-2">
                               <a
-                                href="https://klook.tpx.lu/E5xT8bbg"
+                                href={hotelStayLink(hotelTabDest, '')}
                                 target="_blank"
-                                rel="noopener noreferrer"
+                                rel="nofollow sponsored noopener"
                                 className="px-5 py-2.5 rounded-xl bg-[#005ab4] text-white text-xs font-bold hover:bg-[#00458d] transition-all shadow-sm flex items-center gap-2"
                               >
                                 <span className="material-symbols-outlined text-[16px]">open_in_new</span>
-                                <span>استكشف الإقامة على Klook</span>
+                                <span>{language === 'ar' ? 'ابحث عن إقامة على Klook' : 'Find stays on Klook'}</span>
                               </a>
                               <a
                                 href="https://kkday.tpx.lu/m2W8qULR"
@@ -2016,7 +2082,7 @@ export default function App() {
                       <span className="material-symbols-outlined text-[26px]">airport_shuttle</span>
                     </div>
                     <div>
-                      <h3 className="text-base font-bold text-[#151c27]">انتقالات المطار (Kiwitaxi)</h3>
+                      <h3 className="text-base font-bold text-[#151c27]">انتقالات المطار (Kiwitaxi و GetTransfer)</h3>
                       <span className="text-xs text-[#005ab4] font-semibold">خدمات نقل موثوقة ومريحة</span>
                     </div>
                   </div>
@@ -2030,6 +2096,16 @@ export default function App() {
                     <span>عرض خيارات النقل لدى Kiwitaxi</span>
                     <span className="material-symbols-outlined text-[16px]">open_in_new</span>
                   </a>
+                  <a
+                    href="https://gettransfer.tpx.lu/OGSvZGKP"
+                    target="_blank"
+                    rel="nofollow sponsored noopener"
+                    className="-mt-2 w-full h-11 rounded-xl bg-[#f26b1d] text-white text-xs font-bold flex items-center justify-center gap-2 hover:bg-[#d95c14] transition-all text-center shadow-sm"
+                  >
+                    <span>عروض أسعار أرخص لدى GetTransfer</span>
+                    <span className="material-symbols-outlined text-[16px]">open_in_new</span>
+                  </a>
+                  <p className="-mt-2 text-[11px] leading-relaxed text-slate-500">Kiwitaxi: سعر ثابت مسبقًا • GetTransfer: عروض من سائقين وغالبًا أرخص</p>
                 </div>
 
                 <div className="p-6 rounded-2xl bg-white border border-slate-100 shadow-sm flex flex-col justify-between gap-4">
@@ -2066,7 +2142,7 @@ export default function App() {
                   </div>
                   <p className="text-sm text-[#414753]">استكشف باقات الإنترنت لرحلتك</p>
                   <a
-                    href="https://airalo.tpx.lu/rbWr2oqy"
+                    href="https://airalo.tpx.lu/Emz5PDYg"
                     target="_blank"
                     rel="noopener noreferrer"
                     className="w-full h-11 rounded-xl bg-[#365aaf] text-white text-xs font-bold flex items-center justify-center gap-2 hover:bg-[#174296] transition-all text-center shadow-sm"

@@ -1,0 +1,15 @@
+{
+  // Cloudflare Worker for araboair.com: static site from ./dist + API routes in worker/index.ts.
+  // Secrets (set in the Cloudflare dashboard → araboaur → Settings → Variables and Secrets):
+  //   GEMINI_API_KEY, TRAVELPAYOUTS_API_TOKEN
+  "name": "araboaur",
+  "main": "worker/index.ts",
+  "compatibility_date": "2026-10-01",
+  "assets": {
+    "directory": "./dist",
+    "binding": "ASSETS",
+    "not_found_handling": "single-page-application",
+    "run_worker_first": ["/api/*", "/go/*"]
+  },
+  "observability": { "enabled": true }
+}
