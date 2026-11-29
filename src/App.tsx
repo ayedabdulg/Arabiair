@@ -1197,6 +1197,8 @@ export default function App() {
                     } else {
                       setActiveTab(tab.id as any);
                     }
+                    // Always bring the user back to the top so the chosen section (e.g. the flight search form) is visible.
+                    window.scrollTo({ top: 0, behavior: 'smooth' });
                   }}
                   className={`px-3 py-2 rounded-lg text-sm font-semibold transition-all ${
                     activeTab === tab.id || (tab.id === 'flights' && activeTab === 'home' && searchServiceTab === 'flight')
