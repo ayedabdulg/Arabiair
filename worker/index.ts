@@ -11,6 +11,39 @@ interface Env {
 }
 
 const MARKER = '777343';
+// Temporary fallback while the secrets are not set on this Worker: the old Cloud Run backend.
+// Remove once GEMINI_API_KEY and TRAVELPAYOUTS_API_TOKEN are configured in Cloudflare.
+const LEGACY_API = 'https://araboair-travel-intelligence-755740606332.europe-west2.run.app';
+const FALLBACK_RUB_RATES: Record<string, number> = { SAR: 0.0457, USD: 0.0122, AED: 0.0447, KWD: 0.00374, QAR: 0.0444, BHD: 0.0046, OMR: 0.0047, EUR: 0.0105 };
+
+async function rubRate(cur: string) {
+  if (cur === 'RUB') return 1;
+  try {
+    const r = await fetch('https://open.er-api.com/v6/latest/RUB', { cf: { cacheTtl: 21600, cacheEverything: true } } as RequestInit);
+    const j: any = await r.json();
+    const v = j?.rates?.[cur];
+    if (v > 0) return v as number;
+  } catch { /* use fallback */ }
+  return FALLBACK_RUB_RATES[cur] || null;
+}
+
+// Legacy backend returns RUB prices labelled with the requested currency (it sent `cy` instead of `currency`).
+async function legacyFlightSearch(url: URL, currency: string) {
+  const r = await fetch(LEGACY_API + '/api/travel/search' + url.search, { headers: { accept: 'application/json' }, signal: AbortSignal.timeout(15000) });
+  const body: any = await r.json().catch(() => null);
+  if (!body) return json({ success: false, error: 'Flight search is unavailable' }, 502);
+  if (Array.isArray(body.flights) && body.flights.length) {
+    const rate = await rubRate(currency);
+    if (!rate) return json({ ...body, flights: [] }, r.status);
+    body.flights = body.flights.map((f: any) => typeof f.price === 'number' ? { ...f, price: Math.max(1, Math.round(f.price * rate)), currency } : f);
+  }
+  return json(body, r.status);
+}
+
+async function legacyPost(path: string, req: Request) {
+  const r = await fetch(LEGACY_API + path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: await req.text(), signal: AbortSignal.timeout(25000) });
+  return new Response(r.body, { status: r.status, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' } });
+}
 const TRS = '580360';
 const KLOOK_PROGRAM = { p: '4110', campaign_id: '137' };
 const KLOOK_HOTELS_URL = 'https://www.klook.com/en-US/hotels/';
@@ -82,7 +115,7 @@ async function flightSearch(url: URL, env: Env) {
   };
   const partnerSearchUrl = aviasalesPartnerUrl(aviasalesCode({ origin: orig, destination: dest, departureDate, returnDate, adults, children, infants, cabinClass }), currency);
 
-  if (!env.TRAVELPAYOUTS_API_TOKEN) return json({ success: false, error: 'Flight search is unavailable', partnerSearchUrl }, 503);
+  if (!env.TRAVELPAYOUTS_API_TOKEN) return legacyFlightSearch(url, currency);
   // The cached-fare endpoint only has reference prices for one economy adult.
   if (routeInfo.adults !== 1 || routeInfo.children || routeInfo.infants || cabinClass !== 'economy') {
     return json({ success: true, flights: [], partnerSearchUrl, route: routeInfo });
@@ -281,8 +314,8 @@ export default {
       if (p === '/api/travel/search' && req.method === 'GET') return await flightSearch(url, env);
       if (p === '/api/travel/hotel-directory') return hotelDirectory(url);
       if (p === '/api/travel/hotels') return hotelAvailability();
-      if (p === '/api/travel/ai-parse' && req.method === 'POST') return await aiParse(req, env);
-      if (p === '/api/travel-ai' && req.method === 'POST') return await travelAi(req, env);
+      if (p === '/api/travel/ai-parse' && req.method === 'POST') return env.GEMINI_API_KEY ? await aiParse(req, env) : await legacyPost(p, req);
+      if (p === '/api/travel-ai' && req.method === 'POST') return env.GEMINI_API_KEY ? await travelAi(req, env) : await legacyPost(p, req);
       if (p.startsWith('/api/')) return json({ error: 'Not found' }, 404);
     } catch {
       return json({ success: false, error: 'Service temporarily unavailable' }, 502);
