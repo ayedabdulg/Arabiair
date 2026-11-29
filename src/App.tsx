@@ -2240,7 +2240,8 @@ export default function App() {
             </div>
 
             <HotelBookingPartners language={language} />
-            <FeaturedHotels language={language} destination={hotelTabDestKey} />
+            <KlookTours language={language} city={hotelTabDestKey} />
+            <FeaturedHotels language={language} destination={hotelTabDestKey} stay={{ checkIn: formatDateToYYYYMMDD(hotelTabCheckIn), checkOut: formatDateToYYYYMMDD(hotelTabCheckOut), guests: hotelTabAdults + hotelTabChildren, rooms: hotelTabRooms }} />
 
             {/* Dedicated Hotel Search Form */}
             <div className="bg-white rounded-2xl p-6 md:p-8 shadow-xl border border-slate-200/80 space-y-6">
@@ -2309,7 +2310,7 @@ export default function App() {
                   نتائج البحث في {hotelTabDest} ({currentCurrency.code})
                 </h2>
                 <span className="px-3 py-1 bg-[#f0f3ff] text-[#005ab4] text-xs font-bold rounded-full">
-                  {hotelTabError ? 'البحث غير متاح' : `${hotelTabResults.length} فنادق متاحة`}
+                  {hotelTabError ? 'تحقق لدى الشريك' : `${hotelTabResults.length} فنادق متاحة`}
                 </span>
               </div>
 
@@ -2319,14 +2320,17 @@ export default function App() {
                   <p className="text-sm text-[#414753]">جاري البحث عن أفضل الفنادق المتاحة في {hotelTabDest}...</p>
                 </div>
               ) : hotelTabError ? (
-                <div className="py-16 text-center bg-white rounded-2xl shadow-sm p-6 space-y-3 border border-red-100">
-                  <p className="text-sm text-red-600 font-bold">{hotelTabError}</p>
-                  <button
-                    onClick={handlePerformHotelSearch}
-                    className="px-6 py-2.5 bg-[#005ab4] text-white text-xs font-bold rounded-xl"
+                <div className="rounded-2xl border border-amber-300 bg-amber-50 p-5 text-start space-y-2">
+                  <p className="text-sm font-bold text-amber-900">{hotelTabError}</p>
+                  <p className="text-xs leading-relaxed text-amber-900">تصفّح فنادق المدينة في الدليل أعلاه أو ابحث عن إقامة لدى شريكنا Klook. يتحقق الزائر من السعر والتوفر لدى الشريك قبل الحجز.</p>
+                  <a
+                    href={hotelStayLink(hotelTabDest, '', { checkIn: formatDateToYYYYMMDD(hotelTabCheckIn), checkOut: formatDateToYYYYMMDD(hotelTabCheckOut), guests: hotelTabAdults + hotelTabChildren, rooms: hotelTabRooms })}
+                    target="_blank"
+                    rel="nofollow sponsored noopener"
+                    className="inline-block rounded-xl bg-[#005ab4] px-5 py-2.5 text-xs font-bold text-white"
                   >
-                    إعادة المحاولة
-                  </button>
+                    ابحث عن إقامة على Klook
+                  </a>
                 </div>
               ) : hotelTabResults.length === 0 ? (
                 <div className="py-20 text-center bg-white rounded-2xl shadow-sm p-6 space-y-3">
