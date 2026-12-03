@@ -349,11 +349,13 @@ async function travelAi(req: Request, env: Env) {
 - أجب بالعربية الفصحى المبسطة، باختصار (من 4 إلى 8 أسطر)، وبنقاط عند الحاجة.
 - ساعد في اختيار الوجهة والتوقيت والميزانية التقريبية وما يحتاجه المسافر (فندق، توصيلة مطار، شريحة إنترنت، جولات).
 - لا تخترع أسعارًا أو مواعيد رحلات أو توفرًا. قل إن الأسعار الحقيقية تظهر عند البحث في الموقع.
+- اكتب نصًا عاديًا بدون رموز تنسيق مثل النجوم أو العناوين، واستخدم • للنقاط.
 - لا تكتب روابط في ردك؛ الموقع يضيف روابط البحث والأدلة تحت ردك تلقائيًا.
 - إذا كان السؤال خارج السفر فاعتذر بلطف وأعد الحديث إلى السفر.`;
   try {
     const text = await llm(env, system, q, 0.5);
-    return json({ response: text || fallback.response, tips, links });
+    const clean = text.replace(/\*\*/g, '').replace(/^\s*[*-]\s+/gm, '• ').replace(/^#+\s*/gm, '').trim();
+    return json({ response: clean || fallback.response, tips, links });
   } catch (e) {
     return json({ ...fallback, note: String((e as any)?.message || e).slice(0, 700) });
   }
