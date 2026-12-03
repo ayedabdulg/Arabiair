@@ -650,27 +650,22 @@ export default function App() {
   const [hotelDestPickerOpen, setHotelDestPickerOpen] = useState(false);
   const [hotelGuestsModalOpen, setHotelGuestsModalOpen] = useState(false);
 
-  const handlePerformHotelSearch = async () => {
-    setHotelTabSearching(true);
-    setHotelTabError(null);
+  // Hotels: our own availability API is not available, so search goes straight to the partner (Klook)
+  // with the traveller's city, dates and guests, keeping affiliate tracking via /go/hotel.
+  const handlePerformHotelSearch = () => {
+    const url = hotelStayLink(hotelTabDestKey, '', {
+      checkIn: formatDateToYYYYMMDD(hotelTabCheckIn),
+      checkOut: formatDateToYYYYMMDD(hotelTabCheckOut),
+      guests: hotelTabAdults + hotelTabChildren,
+      rooms: hotelTabRooms,
+    });
+    window.open(url, '_blank', 'noopener');
     setHotelTabSearched(true);
-    try {
-      const checkInStr = formatDateToYYYYMMDD(hotelTabCheckIn);
-      const checkOutStr = formatDateToYYYYMMDD(hotelTabCheckOut);
-      const res = await fetch(`${API_BASE}/api/travel/hotels?destination=${hotelTabDestKey}&currency=${currentCurrency.code}&checkIn=${checkInStr}&checkOut=${checkOutStr}&rooms=${hotelTabRooms}&guests=${hotelTabAdults + hotelTabChildren}`);
-      const data = await res.json();
-      if (data.success) {
-        setHotelTabResults(data.hotels || []);
-      } else {
-        setHotelTabError('تعذّر التحقق من التوفر لهذه التواريخ.');
-        setHotelTabResults([]);
-      }
-    } catch (err) {
-      setHotelTabError('حدث خطأ في الاتصال بخدمة الفنادق.');
-      setHotelTabResults([]);
-    } finally {
-      setHotelTabSearching(false);
-    }
+    setHotelTabResults([]);
+    setHotelTabError(language === 'ar'
+      ? 'فتحنا لك نتائج الفنادق لتواريخك لدى Klook في نافذة جديدة. إن لم تظهر، اضغط زر Klook بالأسفل.'
+      : 'We opened hotel results for your dates on Klook in a new tab. If it did not open, use the Klook button below.');
+    setHotelTabSearching(false);
   };
 
   // Search Results State
@@ -2299,10 +2294,6 @@ export default function App() {
               <p className="text-sm text-[#414753]">ابحث عن أماكن الإقامة وقارن الأسعار، ويكتمل الحجز لدى الشريك.</p>
             </div>
 
-            <HotelBookingPartners language={language} />
-            <KlookTours language={language} city={hotelTabDestKey} />
-            <FeaturedHotels language={language} destination={hotelTabDestKey} stay={{ checkIn: formatDateToYYYYMMDD(hotelTabCheckIn), checkOut: formatDateToYYYYMMDD(hotelTabCheckOut), guests: hotelTabAdults + hotelTabChildren, rooms: hotelTabRooms }} />
-
             {/* Dedicated Hotel Search Form */}
             <div className="bg-white rounded-2xl p-6 md:p-8 shadow-xl border border-slate-200/80 space-y-6">
               <div className="grid grid-cols-1 md:grid-cols-4 gap-4 items-center">
@@ -2363,14 +2354,21 @@ export default function App() {
               </div>
             </div>
 
+            <HotelBookingPartners language={language} />
+            <KlookTours language={language} city={hotelTabDestKey} />
+            <FeaturedHotels language={language} destination={hotelTabDestKey} stay={{ checkIn: formatDateToYYYYMMDD(hotelTabCheckIn), checkOut: formatDateToYYYYMMDD(hotelTabCheckOut), guests: hotelTabAdults + hotelTabChildren, rooms: hotelTabRooms }} />
+
+
+
             {/* Hotel Search Results */}
+            {hotelTabSearched && (
             <div className="space-y-6">
               <div className="flex items-center justify-between pb-2 border-b border-slate-200">
                 <h2 className="text-xl font-bold text-[#151c27]">
                   نتائج البحث في {hotelTabDest} ({currentCurrency.code})
                 </h2>
                 <span className="px-3 py-1 bg-[#f0f3ff] text-[#005ab4] text-xs font-bold rounded-full">
-                  {hotelTabError ? 'تحقق لدى الشريك' : `${hotelTabResults.length} فنادق متاحة`}
+                  {hotelTabError ? 'النتائج لدى Klook' : `${hotelTabResults.length} فنادق متاحة`}
                 </span>
               </div>
 
@@ -2380,11 +2378,11 @@ export default function App() {
                   <p className="text-sm text-[#414753]">جاري البحث عن أفضل الفنادق المتاحة في {hotelTabDest}...</p>
                 </div>
               ) : hotelTabError ? (
-                <div className="rounded-2xl border border-amber-300 bg-amber-50 p-5 text-start space-y-2">
-                  <p className="text-sm font-bold text-amber-900">{hotelTabError}</p>
-                  <p className="text-xs leading-relaxed text-amber-900">تصفّح فنادق المدينة في الدليل أعلاه أو ابحث عن إقامة لدى شريكنا Klook. يتحقق الزائر من السعر والتوفر لدى الشريك قبل الحجز.</p>
+                <div className="rounded-2xl border border-blue-200 bg-blue-50 p-5 text-start space-y-2">
+                  <p className="text-sm font-bold text-blue-900">{hotelTabError}</p>
+                  <p className="text-xs leading-relaxed text-blue-900">تصفّح فنادق المدينة في الدليل أعلاه أو ابحث عن إقامة لدى شريكنا Klook. يتحقق الزائر من السعر والتوفر لدى الشريك قبل الحجز.</p>
                   <a
-                    href={hotelStayLink(hotelTabDest, '', { checkIn: formatDateToYYYYMMDD(hotelTabCheckIn), checkOut: formatDateToYYYYMMDD(hotelTabCheckOut), guests: hotelTabAdults + hotelTabChildren, rooms: hotelTabRooms })}
+                    href={hotelStayLink(hotelTabDestKey, '', { checkIn: formatDateToYYYYMMDD(hotelTabCheckIn), checkOut: formatDateToYYYYMMDD(hotelTabCheckOut), guests: hotelTabAdults + hotelTabChildren, rooms: hotelTabRooms })}
                     target="_blank"
                     rel="nofollow sponsored noopener"
                     className="inline-block rounded-xl bg-[#005ab4] px-5 py-2.5 text-xs font-bold text-white"
@@ -2455,6 +2453,7 @@ export default function App() {
                 </div>
               )}
             </div>
+            )}
           </div>
         )}
 
