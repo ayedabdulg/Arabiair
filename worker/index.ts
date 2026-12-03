@@ -351,8 +351,8 @@ async function travelAi(req: Request, env: Env) {
   try {
     const text = await llm(env, system, q, 0.5);
     return json({ response: text || fallback.response, tips, links });
-  } catch {
-    return json(fallback);
+  } catch (e) {
+    return json({ ...fallback, note: String((e as any)?.message || e).slice(0, 200) });
   }
 }
 
