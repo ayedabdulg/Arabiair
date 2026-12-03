@@ -516,7 +516,20 @@ function HotelBookingPartners({ language }: { language: string }) {
 
 export default function App() {
   const API_BASE = ''; // API routes are served by the Cloudflare Worker on the same domain
-  const [language, setLanguage] = useState<'ar' | 'en'>('ar');
+  const [language, setLanguage] = useState<'ar' | 'en'>(() => {
+    try {
+      const q = new URLSearchParams(window.location.search).get('lang');
+      if (q === 'en' || q === 'ar') return q;
+      const saved = localStorage.getItem('araboair_lang');
+      if (saved === 'en' || saved === 'ar') return saved;
+    } catch {}
+    return 'ar';
+  });
+  useEffect(() => {
+    document.documentElement.lang = language;
+    document.documentElement.dir = language === 'ar' ? 'rtl' : 'ltr';
+    try { localStorage.setItem('araboair_lang', language); } catch {}
+  }, [language]);
   const [activeTab, setActiveTab] = useState<'home' | 'flights' | 'hotels' | 'ai-assistant' | 'my-trips'>('home');
   const [searchModeTab, setSearchModeTab] = useState<'normal' | 'ai'>('normal');
   const [searchServiceTab, setSearchServiceTab] = useState<'flight' | 'hotel' | 'ai'>('flight');
@@ -706,8 +719,8 @@ export default function App() {
   const [chatMessages, setChatMessages] = useState<ChatMessage[]>([
     {
       sender: 'ai',
-      text: 'أهلاً بك! أنا مساعد AraboAir الذكي. أستطيع مساعدتك في التخطيط لرحلتك.',
-      tips: ['تنبيهات الأسعار', 'حساب المستخدم', 'رحلات متعددة الوجهات'],
+      text: 'أهلاً بك! أنا مساعد AraboAir الذكي. اسألني عن وجهتك أو فندقك أو أفضل وقت للسفر.\nHi! I am the AraboAir assistant — ask me in English or Arabic.',
+      tips: ['فنادق قريبة من الحرم', 'رحلة عائلية لدبي 4 أيام', 'Best time to visit AlUla?'],
       timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
     },
   ]);
@@ -970,7 +983,7 @@ export default function App() {
       const res = await fetch(`${API_BASE}/api/travel-ai`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ prompt: text }),
+        body: JSON.stringify({ prompt: text, lang: language }),
       });
       const data = await res.json();
 
@@ -2100,14 +2113,14 @@ export default function App() {
               </div>
               <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3">
                 {[
-                  { slug: 'alula', name: 'العلا', note: 'منتجعات الصحراء في أجمل مواسمها', img: 'https://upload.wikimedia.org/wikipedia/commons/thumb/1/13/Al_Ula_%286748577917%29.jpg/500px-Al_Ula_%286748577917%29.jpg' },
-                  { slug: 'riyadh', name: 'الرياض', note: 'موسم الرياض والفعاليات', img: 'https://upload.wikimedia.org/wikipedia/commons/thumb/2/20/Riyadh_Skyline.jpg/500px-Riyadh_Skyline.jpg' },
-                  { slug: 'dubai', name: 'دبي', note: 'الأقرب للعائلات', img: 'https://upload.wikimedia.org/wikipedia/commons/thumb/1/1b/Dubai_Skyline_and_Burj_Khalifa_-_25072008.jpg/500px-Dubai_Skyline_and_Burj_Khalifa_-_25072008.jpg' },
-                  { slug: 'istanbul', name: 'إسطنبول', note: 'الأكثر طلبًا في الشتاء', img: 'https://upload.wikimedia.org/wikipedia/commons/thumb/c/cb/Historical_peninsula_and_modern_skyline_of_Istanbul.jpg/500px-Historical_peninsula_and_modern_skyline_of_Istanbul.jpg' },
-                  { slug: 'baku', name: 'باكو', note: 'أجواء شتوية وجبال', img: 'https://upload.wikimedia.org/wikipedia/commons/thumb/2/2e/Flame_towers_from_Baku_boulevard.JPG/500px-Flame_towers_from_Baku_boulevard.JPG' },
-                  { slug: 'cairo', name: 'القاهرة', note: 'رحلة اقتصادية للعائلة', img: 'https://upload.wikimedia.org/wikipedia/commons/thumb/d/db/Cairo_From_Tower_%28cropped%29.jpg/500px-Cairo_From_Tower_%28cropped%29.jpg' }
+                  { slug: 'alula', name: language === 'ar' ? 'العلا' : 'AlUla', note: language === 'ar' ? 'منتجعات الصحراء في أجمل مواسمها' : 'Desert resorts at their best', img: 'https://upload.wikimedia.org/wikipedia/commons/thumb/1/13/Al_Ula_%286748577917%29.jpg/500px-Al_Ula_%286748577917%29.jpg' },
+                  { slug: 'riyadh', name: language === 'ar' ? 'الرياض' : 'Riyadh', note: language === 'ar' ? 'موسم الرياض والفعاليات' : 'Riyadh Season & events', img: 'https://upload.wikimedia.org/wikipedia/commons/thumb/2/20/Riyadh_Skyline.jpg/500px-Riyadh_Skyline.jpg' },
+                  { slug: 'dubai', name: language === 'ar' ? 'دبي' : 'Dubai', note: language === 'ar' ? 'الأقرب للعائلات' : 'Closest for families', img: 'https://upload.wikimedia.org/wikipedia/commons/thumb/1/1b/Dubai_Skyline_and_Burj_Khalifa_-_25072008.jpg/500px-Dubai_Skyline_and_Burj_Khalifa_-_25072008.jpg' },
+                  { slug: 'istanbul', name: language === 'ar' ? 'إسطنبول' : 'Istanbul', note: language === 'ar' ? 'الأكثر طلبًا في الشتاء' : 'Most popular this winter', img: 'https://upload.wikimedia.org/wikipedia/commons/thumb/c/cb/Historical_peninsula_and_modern_skyline_of_Istanbul.jpg/500px-Historical_peninsula_and_modern_skyline_of_Istanbul.jpg' },
+                  { slug: 'baku', name: language === 'ar' ? 'باكو' : 'Baku', note: language === 'ar' ? 'أجواء شتوية وجبال' : 'Winter vibes & mountains', img: 'https://upload.wikimedia.org/wikipedia/commons/thumb/2/2e/Flame_towers_from_Baku_boulevard.JPG/500px-Flame_towers_from_Baku_boulevard.JPG' },
+                  { slug: 'cairo', name: language === 'ar' ? 'القاهرة' : 'Cairo', note: language === 'ar' ? 'رحلة اقتصادية للعائلة' : 'Budget family trip', img: 'https://upload.wikimedia.org/wikipedia/commons/thumb/d/db/Cairo_From_Tower_%28cropped%29.jpg/500px-Cairo_From_Tower_%28cropped%29.jpg' }
                 ].map(d => (
-                  <a key={d.slug} href={`/hotels/${d.slug}/`} className="group rounded-2xl overflow-hidden bg-white border border-[#e2e8f8] shadow-sm hover:shadow-md transition-all">
+                  <a key={d.slug} href={`${language === 'en' ? '/en' : ''}/hotels/${d.slug}/`} className="group rounded-2xl overflow-hidden bg-white border border-[#e2e8f8] shadow-sm hover:shadow-md transition-all">
                     <div className="h-28 overflow-hidden"><img src={d.img} alt={d.name} loading="lazy" className="w-full h-full object-cover group-hover:scale-105 transition-transform" /></div>
                     <div className="p-3">
                       <div className="font-bold text-[#151c27]">{d.name}</div>
@@ -2116,15 +2129,15 @@ export default function App() {
                   </a>
                 ))}
               </div>
-              <a href="/hotels/" className="inline-block mt-3 text-sm font-bold text-[#005ab4] hover:underline">{language === 'ar' ? 'كل أدلة الوجهات ←' : 'All destination guides →'}</a>
+              <a href={(language === 'en' ? '/en' : '') + '/hotels/'} className="inline-block mt-3 text-sm font-bold text-[#005ab4] hover:underline">{language === 'ar' ? 'كل أدلة الوجهات ←' : 'All destination guides →'}</a>
             </section>
 
             {/* Section: Secondary Travel Services Grid including Kiwitaxi, Localrent & Airalo */}
             <section className="w-full max-w-7xl mx-auto px-5 py-8">
               <div className="flex items-center justify-between mb-4">
                 <div>
-                  <h2 className="text-2xl font-bold text-[#151c27]">خدمات السفر المتكاملة</h2>
-                  <p className="text-sm text-[#414753]">كل ما يلزم رحلتك من حجز المقعد وحتى انتقالات المطار وتأجير السيارات وشرائح الاتصال</p>
+                  <h2 className="text-2xl font-bold text-[#151c27]">{language === 'ar' ? 'خدمات السفر المتكاملة' : 'Travel essentials'}</h2>
+                  <p className="text-sm text-[#414753]">{language === 'ar' ? 'كل ما يلزم رحلتك من حجز المقعد وحتى انتقالات المطار وتأجير السيارات وشرائح الاتصال' : 'Everything for your trip: airport transfers, car rental, eSIM data and more'}</p>
                 </div>
               </div>
 
@@ -2135,18 +2148,18 @@ export default function App() {
                       <span className="material-symbols-outlined text-[26px]">airport_shuttle</span>
                     </div>
                     <div>
-                      <h3 className="text-base font-bold text-[#151c27]">انتقالات المطار (Kiwitaxi و GetTransfer)</h3>
-                      <span className="text-xs text-[#005ab4] font-semibold">خدمات نقل موثوقة ومريحة</span>
+                      <h3 className="text-base font-bold text-[#151c27]">{language === 'ar' ? 'انتقالات المطار (Kiwitaxi و GetTransfer)' : 'Airport transfers (Kiwitaxi & GetTransfer)'}</h3>
+                      <span className="text-xs text-[#005ab4] font-semibold">{language === 'ar' ? 'خدمات نقل موثوقة ومريحة' : 'Reliable, comfortable rides'}</span>
                     </div>
                   </div>
-                  <p className="text-sm text-[#414753]">استكشف خدمات النقل من وإلى المطار</p>
+                  <p className="text-sm text-[#414753]">{language === 'ar' ? 'استكشف خدمات النقل من وإلى المطار' : 'Book rides to and from the airport'}</p>
                   <a
                     href="https://kiwitaxi.tpx.lu/phKkWBAl"
                     target="_blank"
                     rel="noopener noreferrer"
                     className="w-full h-11 rounded-xl bg-[#005ab4] text-white text-xs font-bold flex items-center justify-center gap-2 hover:bg-[#00458d] transition-all text-center shadow-sm"
                   >
-                    <span>عرض خيارات النقل لدى Kiwitaxi</span>
+                    <span>{language === 'ar' ? 'عرض خيارات النقل لدى Kiwitaxi' : 'See Kiwitaxi transfers'}</span>
                     <span className="material-symbols-outlined text-[16px]">open_in_new</span>
                   </a>
                   <a
@@ -2155,10 +2168,10 @@ export default function App() {
                     rel="nofollow sponsored noopener"
                     className="-mt-2 w-full h-11 rounded-xl bg-[#f26b1d] text-white text-xs font-bold flex items-center justify-center gap-2 hover:bg-[#d95c14] transition-all text-center shadow-sm"
                   >
-                    <span>عروض أسعار أرخص لدى GetTransfer</span>
+                    <span>{language === 'ar' ? 'عروض أسعار أرخص لدى GetTransfer' : 'Cheaper driver offers on GetTransfer'}</span>
                     <span className="material-symbols-outlined text-[16px]">open_in_new</span>
                   </a>
-                  <p className="-mt-2 text-[11px] leading-relaxed text-slate-500">Kiwitaxi: سعر ثابت مسبقًا • GetTransfer: عروض من سائقين وغالبًا أرخص</p>
+                  <p className="-mt-2 text-[11px] leading-relaxed text-slate-500">{language === 'ar' ? 'Kiwitaxi: سعر ثابت مسبقًا • GetTransfer: عروض من سائقين وغالبًا أرخص' : 'Kiwitaxi: fixed upfront price • GetTransfer: offers from drivers, often cheaper'}</p>
                 </div>
 
                 <div className="p-6 rounded-2xl bg-white border border-slate-100 shadow-sm flex flex-col justify-between gap-4">
@@ -2167,18 +2180,18 @@ export default function App() {
                       <span className="material-symbols-outlined text-[26px]">directions_car</span>
                     </div>
                     <div>
-                      <h3 className="text-base font-bold text-[#151c27]">تأجير السيارات (Localrent)</h3>
-                      <span className="text-xs text-[#006578] font-semibold">أفضل أسعار استئجار السيارات عالمياً</span>
+                      <h3 className="text-base font-bold text-[#151c27]">{language === 'ar' ? 'تأجير السيارات (Localrent)' : 'Car rental (Localrent)'}</h3>
+                      <span className="text-xs text-[#006578] font-semibold">{language === 'ar' ? 'أفضل أسعار استئجار السيارات عالمياً' : 'Great car rental prices worldwide'}</span>
                     </div>
                   </div>
-                  <p className="text-sm text-[#414753]">احجز سيارتك المفضلة بكل سهولة وأمان عبر شريكنا المعتمد.</p>
+                  <p className="text-sm text-[#414753]">{language === 'ar' ? 'احجز سيارتك المفضلة بكل سهولة وأمان عبر شريكنا المعتمد.' : 'Book your car easily and safely with our partner.'}</p>
                   <a
                     href="https://localrent.tpx.lu/QRRUwLpL"
                     target="_blank"
                     rel="noopener noreferrer"
                     className="w-full h-11 rounded-xl bg-[#006578] text-white text-xs font-bold flex items-center justify-center gap-2 hover:bg-[#004e5d] transition-all text-center shadow-sm"
                   >
-                    <span>استكشف السيارات لدى Localrent</span>
+                    <span>{language === 'ar' ? 'استكشف السيارات لدى Localrent' : 'Browse cars on Localrent'}</span>
                     <span className="material-symbols-outlined text-[16px]">open_in_new</span>
                   </a>
                 </div>
@@ -2189,18 +2202,18 @@ export default function App() {
                       <span className="material-symbols-outlined text-[26px]">sim_card</span>
                     </div>
                     <div>
-                      <h3 className="text-base font-bold text-[#151c27]">شرائح الإنترنت eSIM (Airalo)</h3>
-                      <span className="text-xs text-[#365aaf] font-semibold">تفعيل فوري في أكثر من 200 دولة</span>
+                      <h3 className="text-base font-bold text-[#151c27]">{language === 'ar' ? 'شرائح الإنترنت eSIM (Airalo)' : 'eSIM data (Airalo)'}</h3>
+                      <span className="text-xs text-[#365aaf] font-semibold">{language === 'ar' ? 'تفعيل فوري في أكثر من 200 دولة' : 'Instant activation in 200+ countries'}</span>
                     </div>
                   </div>
-                  <p className="text-sm text-[#414753]">استكشف باقات الإنترنت لرحلتك</p>
+                  <p className="text-sm text-[#414753]">{language === 'ar' ? 'استكشف باقات الإنترنت لرحلتك' : 'Find a data plan for your trip'}</p>
                   <a
                     href="https://airalo.tpx.lu/Emz5PDYg"
                     target="_blank"
                     rel="noopener noreferrer"
                     className="w-full h-11 rounded-xl bg-[#365aaf] text-white text-xs font-bold flex items-center justify-center gap-2 hover:bg-[#174296] transition-all text-center shadow-sm"
                   >
-                    <span>عرض باقات Airalo</span>
+                    <span>{language === 'ar' ? 'عرض باقات Airalo' : 'See Airalo plans'}</span>
                     <span className="material-symbols-outlined text-[16px]">open_in_new</span>
                   </a>
                 </div>
@@ -2211,18 +2224,18 @@ export default function App() {
                       <span className="material-symbols-outlined text-[26px]">gavel</span>
                     </div>
                     <div>
-                      <h3 className="text-base font-bold text-[#151c27]">تعويضات الرحلات (AirHelp)</h3>
-                      <span className="text-xs text-amber-700 font-semibold">تعويض حتى 600€ عن التأخير والإلغاء</span>
+                      <h3 className="text-base font-bold text-[#151c27]">{language === 'ar' ? 'تعويضات الرحلات (AirHelp)' : 'Flight compensation (AirHelp)'}</h3>
+                      <span className="text-xs text-amber-700 font-semibold">{language === 'ar' ? 'تعويض حتى 600€ عن التأخير والإلغاء' : 'Up to €600 for delays and cancellations'}</span>
                     </div>
                   </div>
-                  <p className="text-sm text-[#414753]">احصل على تعويضك المالي في حال تأخر أو إلغاء رحلتك الجوية.</p>
+                  <p className="text-sm text-[#414753]">{language === 'ar' ? 'احصل على تعويضك المالي في حال تأخر أو إلغاء رحلتك الجوية.' : 'Claim compensation if your flight was delayed or cancelled.'}</p>
                   <a
                     href="https://airhelp.tpx.lu/PLQj9OIx"
                     target="_blank"
                     rel="noopener noreferrer"
                     className="w-full h-11 rounded-xl bg-amber-600 text-white text-xs font-bold flex items-center justify-center gap-2 hover:bg-amber-700 transition-all text-center shadow-sm"
                   >
-                    <span>فحص التعويض لدى AirHelp</span>
+                    <span>{language === 'ar' ? 'فحص التعويض لدى AirHelp' : 'Check with AirHelp'}</span>
                     <span className="material-symbols-outlined text-[16px]">open_in_new</span>
                   </a>
                 </div>
@@ -2233,18 +2246,18 @@ export default function App() {
                       <span className="material-symbols-outlined text-[26px]">local_activity</span>
                     </div>
                     <div>
-                      <h3 className="text-base font-bold text-[#151c27]">الأنشطة والجولات (KKday)</h3>
-                      <span className="text-xs text-orange-600 font-semibold">جولات سياحية وأنشطة حول العالم</span>
+                      <h3 className="text-base font-bold text-[#151c27]">{language === 'ar' ? 'الأنشطة والجولات (KKday)' : 'Tours & activities (KKday)'}</h3>
+                      <span className="text-xs text-orange-600 font-semibold">{language === 'ar' ? 'جولات سياحية وأنشطة حول العالم' : 'Tours and activities worldwide'}</span>
                     </div>
                   </div>
-                  <p className="text-sm text-[#414753]">احجز أجمل الأنشطة والفعاليات السياحية بكل سهولة وأمان.</p>
+                  <p className="text-sm text-[#414753]">{language === 'ar' ? 'احجز أجمل الأنشطة والفعاليات السياحية بكل سهولة وأمان.' : 'Book top tours and experiences easily and safely.'}</p>
                   <a
                     href="https://kkday.tpx.lu/m2W8qULR"
                     target="_blank"
                     rel="noopener noreferrer"
                     className="w-full h-11 rounded-xl bg-orange-500 text-white text-xs font-bold flex items-center justify-center gap-2 hover:bg-orange-600 transition-all text-center shadow-sm"
                   >
-                    <span>استكشف الأنشطة لدى KKday</span>
+                    <span>{language === 'ar' ? 'استكشف الأنشطة لدى KKday' : 'Explore KKday'}</span>
                     <span className="material-symbols-outlined text-[16px]">open_in_new</span>
                   </a>
                 </div>
@@ -2255,18 +2268,18 @@ export default function App() {
                       <span className="material-symbols-outlined text-[26px]">verified</span>
                     </div>
                     <div>
-                      <h3 className="text-base font-bold text-[#151c27]">تعويضات الطيران (Compensair)</h3>
-                      <span className="text-xs text-emerald-700 font-semibold">مطالبة تعويض الرحلات المتأخرة</span>
+                      <h3 className="text-base font-bold text-[#151c27]">{language === 'ar' ? 'تعويضات الطيران (Compensair)' : 'Flight compensation (Compensair)'}</h3>
+                      <span className="text-xs text-emerald-700 font-semibold">{language === 'ar' ? 'مطالبة تعويض الرحلات المتأخرة' : 'Claim for delayed flights'}</span>
                     </div>
                   </div>
-                  <p className="text-sm text-[#414753]">احصل على تعويضك حتى 600 يورو عند تأخير أو إلغاء رحلتك.</p>
+                  <p className="text-sm text-[#414753]">{language === 'ar' ? 'احصل على تعويضك حتى 600 يورو عند تأخير أو إلغاء رحلتك.' : 'Get up to €600 when your flight is delayed or cancelled.'}</p>
                   <a
                     href="https://compensair.tpx.lu/ccOwgcza"
                     target="_blank"
                     rel="noopener noreferrer"
                     className="w-full h-11 rounded-xl bg-emerald-600 text-white text-xs font-bold flex items-center justify-center gap-2 hover:bg-emerald-700 transition-all text-center shadow-sm"
                   >
-                    <span>فحص التعويض لدى Compensair</span>
+                    <span>{language === 'ar' ? 'فحص التعويض لدى Compensair' : 'Check with Compensair'}</span>
                     <span className="material-symbols-outlined text-[16px]">open_in_new</span>
                   </a>
                 </div>
@@ -2287,9 +2300,9 @@ export default function App() {
             <div className="bg-white rounded-2xl p-6 md:p-8 shadow-sm flex flex-col gap-2">
               <div className="flex items-center gap-2 text-[#005ab4]">
                 <span className="material-symbols-outlined text-[24px]">hotel</span>
-                <h1 className="text-2xl md:text-3xl font-bold text-[#151c27]">حجز الفنادق وأماكن الإقامة</h1>
+                <h1 className="text-2xl md:text-3xl font-bold text-[#151c27]">{language === 'ar' ? 'حجز الفنادق وأماكن الإقامة' : 'Hotels & stays'}</h1>
               </div>
-              <p className="text-sm text-[#414753]">ابحث عن أماكن الإقامة وقارن الأسعار، ويكتمل الحجز لدى الشريك.</p>
+              <p className="text-sm text-[#414753]">{language === 'ar' ? 'ابحث عن أماكن الإقامة وقارن الأسعار، ويكتمل الحجز لدى الشريك.' : 'Search stays and compare prices; you book directly with our partner.'}</p>
             </div>
 
             {/* Dedicated Hotel Search Form */}
@@ -2300,12 +2313,12 @@ export default function App() {
                   onClick={() => setHotelDestPickerOpen(true)}
                   className="flex flex-col justify-center px-4 py-3 rounded-xl bg-[#f0f3ff] hover:bg-[#e7eefe] transition-colors cursor-pointer"
                 >
-                  <span className="text-xs text-[#414753]">المدينة أو الوجهة</span>
+                  <span className="text-xs text-[#414753]">{language === 'ar' ? 'المدينة أو الوجهة' : 'City or Destination'}</span>
                   <div className="flex items-center gap-1.5 mt-0.5 text-base font-bold text-[#151c27]">
                     <span className="material-symbols-outlined text-[#005ab4] text-[18px]">location_on</span>
-                    <span className="truncate">{hotelTabDest}</span>
+                    <span className="truncate">{getHotelDestDisplay(hotelTabDestKey, hotelTabDest)}</span>
                   </div>
-                  <span className="text-[11px] text-[#006578]">اختر وجهتك المفضلة</span>
+                  <span className="text-[11px] text-[#006578]">{language === 'ar' ? 'اختر وجهتك المفضلة' : 'Choose destination'}</span>
                 </div>
 
                 {/* 2. Check-in & Check-out Dates */}
@@ -2313,14 +2326,14 @@ export default function App() {
                   onClick={openCalendarModal}
                   className="flex flex-col justify-center px-4 py-3 rounded-xl bg-[#f0f3ff] hover:bg-[#e7eefe] transition-colors cursor-pointer"
                 >
-                  <span className="text-xs text-[#414753]">تاريخ الوصول - المغادرة</span>
+                  <span className="text-xs text-[#414753]">{language === 'ar' ? 'تاريخ الوصول - المغادرة' : 'Check-in – Check-out'}</span>
                   <div className="flex items-center gap-1 mt-0.5 text-sm font-semibold text-[#151c27]">
                     <span className="material-symbols-outlined text-[#005ab4] text-[18px]">calendar_today</span>
                     <span className="truncate">
-                      {hotelTabCheckIn.getDate()} {arabicMonths[hotelTabCheckIn.getMonth()]} – {hotelTabCheckOut.getDate()} {arabicMonths[hotelTabCheckOut.getMonth()]}
+                      {hotelTabCheckIn.getDate()} {language === 'ar' ? arabicMonths[hotelTabCheckIn.getMonth()] : hotelTabCheckIn.toLocaleString('en', { month: 'short' })} – {hotelTabCheckOut.getDate()} {language === 'ar' ? arabicMonths[hotelTabCheckOut.getMonth()] : hotelTabCheckOut.toLocaleString('en', { month: 'short' })}
                     </span>
                   </div>
-                  <span className="text-[11px] text-[#006578]">انقر لتعديل التواريخ</span>
+                  <span className="text-[11px] text-[#006578]">{language === 'ar' ? 'انقر لتعديل التواريخ' : 'Click to edit'}</span>
                 </div>
 
                 {/* 3. Rooms & Guests */}
@@ -2328,12 +2341,12 @@ export default function App() {
                   onClick={() => setHotelGuestsModalOpen(true)}
                   className="flex flex-col justify-center px-4 py-3 rounded-xl bg-[#f0f3ff] hover:bg-[#e7eefe] transition-colors cursor-pointer"
                 >
-                  <span className="text-xs text-[#414753]">الغرف والضيوف</span>
+                  <span className="text-xs text-[#414753]">{language === 'ar' ? 'الغرف والضيوف' : 'Rooms & Guests'}</span>
                   <div className="flex items-center gap-1 mt-0.5 text-sm font-semibold text-[#151c27]">
                     <span className="material-symbols-outlined text-[#005ab4] text-[18px]">group</span>
-                    <span className="truncate">{hotelTabRooms} غرفة، {hotelTabAdults + hotelTabChildren} ضيوف</span>
+                    <span className="truncate">{language === 'ar' ? `${hotelTabRooms} غرفة، ${hotelTabAdults + hotelTabChildren} ضيوف` : `${hotelTabRooms} Room, ${hotelTabAdults + hotelTabChildren} Guests`}</span>
                   </div>
-                  <span className="text-[11px] text-[#414753]">تعديل الغرف والنزلاء</span>
+                  <span className="text-[11px] text-[#414753]">{language === 'ar' ? 'تعديل الغرف والنزلاء' : 'Edit rooms & guests'}</span>
                 </div>
 
                 {/* 4. Search Button */}
@@ -2346,7 +2359,7 @@ export default function App() {
                     type="button"
                   >
                     <span className="material-symbols-outlined text-[20px]">search</span>
-                    <span>{hotelTabSearching ? 'جاري البحث...' : 'ابحث عن فنادق'}</span>
+                    <span>{hotelTabSearching ? (language === 'ar' ? 'جاري البحث...' : 'Searching...') : (language === 'ar' ? 'ابحث عن فنادق' : 'Search Hotels')}</span>
                   </button>
                 </div>
               </div>
@@ -2363,10 +2376,10 @@ export default function App() {
             <div className="space-y-6">
               <div className="flex items-center justify-between pb-2 border-b border-slate-200">
                 <h2 className="text-xl font-bold text-[#151c27]">
-                  نتائج البحث في {hotelTabDest} ({currentCurrency.code})
+                  {language === 'ar' ? `نتائج البحث في ${hotelTabDest} (${currentCurrency.code})` : `Results in ${getHotelDestDisplay(hotelTabDestKey, hotelTabDest)} (${currentCurrency.code})`}
                 </h2>
                 <span className="px-3 py-1 bg-[#f0f3ff] text-[#005ab4] text-xs font-bold rounded-full">
-                  {hotelTabError ? 'النتائج لدى Klook' : `${hotelTabResults.length} فنادق متاحة`}
+                  {hotelTabError ? (language === 'ar' ? 'النتائج لدى Klook' : 'Results on Klook') : `${hotelTabResults.length}`}
                 </span>
               </div>
 
@@ -2378,15 +2391,13 @@ export default function App() {
               ) : hotelTabError ? (
                 <div className="rounded-2xl border border-blue-200 bg-blue-50 p-5 text-start space-y-2">
                   <p className="text-sm font-bold text-blue-900">{hotelTabError}</p>
-                  <p className="text-xs leading-relaxed text-blue-900">تصفّح فنادق المدينة في الدليل أعلاه أو ابحث عن إقامة لدى شريكنا Klook. يتحقق الزائر من السعر والتوفر لدى الشريك قبل الحجز.</p>
+                  <p className="text-xs leading-relaxed text-blue-900">{language === 'ar' ? 'تصفّح فنادق المدينة في الدليل أعلاه أو ابحث عن إقامة لدى شريكنا Klook. يتحقق الزائر من السعر والتوفر لدى الشريك قبل الحجز.' : 'Browse city hotels in the guide above or search stays on our partner Klook, where you check price and availability before booking.'}</p>
                   <a
                     href={hotelStayLink(hotelTabDestKey, '', { checkIn: formatDateToYYYYMMDD(hotelTabCheckIn), checkOut: formatDateToYYYYMMDD(hotelTabCheckOut), guests: hotelTabAdults + hotelTabChildren, rooms: hotelTabRooms })}
                     target="_blank"
                     rel="nofollow sponsored noopener"
                     className="inline-block rounded-xl bg-[#005ab4] px-5 py-2.5 text-xs font-bold text-white"
-                  >
-                    ابحث عن إقامة على Klook
-                  </a>
+                  >{language === 'ar' ? 'ابحث عن إقامة على Klook' : 'Find stays on Klook'}</a>
                 </div>
               ) : hotelTabResults.length === 0 ? (
                 <div className="py-20 text-center bg-white rounded-2xl shadow-sm p-6 space-y-3">
@@ -2465,8 +2476,8 @@ export default function App() {
                   <span className="material-symbols-outlined text-[26px]">smart_toy</span>
                 </div>
                 <div>
-                  <h1 className="text-2xl font-bold text-[#151c27]">مساعد الذكاء الاصطناعي وشركاء السفر</h1>
-                  <p className="text-sm text-[#414753]">استشر المساعد لاستعراض روابط Kiwitaxi، Localrent، Airalo، Aviasales و Kiwi.com.</p>
+                  <h1 className="text-2xl font-bold text-[#151c27]">{language === 'ar' ? 'المساعد الذكي للسفر' : 'AI travel assistant'}</h1>
+                  <p className="text-sm text-[#414753]">{language === 'ar' ? 'اسأل عن وجهتك وميزانيتك ووقت السفر، وسيقترح لك المساعد الروابط المناسبة.' : 'Ask about your destination, budget and travel dates, and the assistant will suggest the right links.'}</p>
                 </div>
               </div>
             </div>
@@ -2524,15 +2535,13 @@ export default function App() {
                   value={chatInput}
                   onChange={(e) => setChatInput(e.target.value)}
                   onKeyDown={(e) => e.key === 'Enter' && handleSendChatMessage()}
-                  placeholder="اكتب سؤالك لمساعد AraboAir الذكي..."
+                  placeholder={language === 'ar' ? 'اكتب سؤالك لمساعد AraboAir الذكي...' : 'Ask the AraboAir assistant...'}
                   className="flex-1 h-12 px-4 rounded-xl border border-[#c1c6d6] text-sm outline-none focus:border-[#005ab4]"
                 />
                 <button
                   onClick={() => handleSendChatMessage()}
                   className="h-12 px-6 bg-[#005ab4] text-white rounded-xl text-xs font-bold hover:bg-[#00458d]"
-                >
-                  إرسال
-                </button>
+                >{language === 'ar' ? 'إرسال' : 'Send'}</button>
               </div>
             </div>
           </div>
@@ -3062,27 +3071,27 @@ export default function App() {
                 <span className="font-bold text-lg text-[#005ab4]">& Partners</span>
               </div>
               <p className="text-sm text-[#414753] max-w-md">
-                قارن أسعار الطيران والفنادق من مئات المواقع، واحجز مباشرة لدى شركائنا مثل Aviasales وKlook.
+                {language === 'ar' ? 'قارن أسعار الطيران والفنادق من مئات المواقع، واحجز مباشرة لدى شركائنا مثل Aviasales وKlook.' : 'Compare flight and hotel prices across hundreds of sites and book directly with partners like Aviasales and Klook.'}
               </p>
             </div>
           </div>
-          <nav className="mb-8 flex flex-wrap gap-x-6 gap-y-2 text-sm font-bold" aria-label="أدلة الفنادق">
-            <a href="/hotels/makkah/" className="text-[#005ab4] hover:underline">فنادق مكة القريبة من الحرم</a>
-            <a href="/hotels/madinah/" className="text-[#005ab4] hover:underline">فنادق المدينة المنورة</a>
-            <a href="/hotels/jeddah/" className="text-[#005ab4] hover:underline">فنادق جدة</a>
-            <a href="/hotels/riyadh/" className="text-[#005ab4] hover:underline">فنادق الرياض</a>
-            <a href="/hotels/dammam/" className="text-[#005ab4] hover:underline">فنادق الدمام</a>
-            <a href="/hotels/dubai/" className="text-[#005ab4] hover:underline">فنادق دبي</a>
-            <a href="/hotels/casablanca/" className="text-[#005ab4] hover:underline">فنادق الدار البيضاء</a>
-            <a href="/hotels/khobar/" className="text-[#005ab4] hover:underline">فنادق الخبر</a>
-            <a href="/hotels/alula/" className="text-[#005ab4] hover:underline">فنادق العلا</a>
-            <a href="/hotels/abha/" className="text-[#005ab4] hover:underline">فنادق أبها</a>
-            <a href="/hotels/yanbu/" className="text-[#005ab4] hover:underline">فنادق ينبع</a>
-            <a href="/hotels/cairo/" className="text-[#005ab4] hover:underline">فنادق القاهرة</a>
-            <a href="/hotels/istanbul/" className="text-[#005ab4] hover:underline">فنادق إسطنبول</a>
-            <a href="/hotels/baku/" className="text-[#005ab4] hover:underline">فنادق باكو</a>
-            <a href="/hotels/marrakech/" className="text-[#005ab4] hover:underline">فنادق مراكش</a>
-            <a href="/hotels/" className="text-[#005ab4] hover:underline">كل أدلة الفنادق</a>
+          <nav className="mb-8 flex flex-wrap gap-x-6 gap-y-2 text-sm font-bold" aria-label={language === 'ar' ? 'أدلة الفنادق' : 'Hotel guides'}>
+            <a href={(language === 'en' ? '/en' : '') + '/hotels/makkah/'} className="text-[#005ab4] hover:underline">{language === 'ar' ? 'فنادق مكة القريبة من الحرم' : 'Hotels in Makkah (near the Haram)'}</a>
+            <a href={(language === 'en' ? '/en' : '') + '/hotels/madinah/'} className="text-[#005ab4] hover:underline">{language === 'ar' ? 'فنادق المدينة المنورة' : 'Hotels in Madinah'}</a>
+            <a href={(language === 'en' ? '/en' : '') + '/hotels/jeddah/'} className="text-[#005ab4] hover:underline">{language === 'ar' ? 'فنادق جدة' : 'Hotels in Jeddah'}</a>
+            <a href={(language === 'en' ? '/en' : '') + '/hotels/riyadh/'} className="text-[#005ab4] hover:underline">{language === 'ar' ? 'فنادق الرياض' : 'Hotels in Riyadh'}</a>
+            <a href={(language === 'en' ? '/en' : '') + '/hotels/dammam/'} className="text-[#005ab4] hover:underline">{language === 'ar' ? 'فنادق الدمام' : 'Hotels in Dammam'}</a>
+            <a href={(language === 'en' ? '/en' : '') + '/hotels/dubai/'} className="text-[#005ab4] hover:underline">{language === 'ar' ? 'فنادق دبي' : 'Hotels in Dubai'}</a>
+            <a href={(language === 'en' ? '/en' : '') + '/hotels/casablanca/'} className="text-[#005ab4] hover:underline">{language === 'ar' ? 'فنادق الدار البيضاء' : 'Hotels in Casablanca'}</a>
+            <a href={(language === 'en' ? '/en' : '') + '/hotels/khobar/'} className="text-[#005ab4] hover:underline">{language === 'ar' ? 'فنادق الخبر' : 'Hotels in Al Khobar'}</a>
+            <a href={(language === 'en' ? '/en' : '') + '/hotels/alula/'} className="text-[#005ab4] hover:underline">{language === 'ar' ? 'فنادق العلا' : 'Hotels in AlUla'}</a>
+            <a href={(language === 'en' ? '/en' : '') + '/hotels/abha/'} className="text-[#005ab4] hover:underline">{language === 'ar' ? 'فنادق أبها' : 'Hotels in Abha'}</a>
+            <a href={(language === 'en' ? '/en' : '') + '/hotels/yanbu/'} className="text-[#005ab4] hover:underline">{language === 'ar' ? 'فنادق ينبع' : 'Hotels in Yanbu'}</a>
+            <a href={(language === 'en' ? '/en' : '') + '/hotels/cairo/'} className="text-[#005ab4] hover:underline">{language === 'ar' ? 'فنادق القاهرة' : 'Hotels in Cairo'}</a>
+            <a href={(language === 'en' ? '/en' : '') + '/hotels/istanbul/'} className="text-[#005ab4] hover:underline">{language === 'ar' ? 'فنادق إسطنبول' : 'Hotels in Istanbul'}</a>
+            <a href={(language === 'en' ? '/en' : '') + '/hotels/baku/'} className="text-[#005ab4] hover:underline">{language === 'ar' ? 'فنادق باكو' : 'Hotels in Baku'}</a>
+            <a href={(language === 'en' ? '/en' : '') + '/hotels/marrakech/'} className="text-[#005ab4] hover:underline">{language === 'ar' ? 'فنادق مراكش' : 'Hotels in Marrakech'}</a>
+            <a href={(language === 'en' ? '/en' : '') + '/hotels/'} className="text-[#005ab4] hover:underline">{language === 'ar' ? 'كل أدلة الفنادق' : 'All hotel guides'}</a>
           </nav>
           <div className="pt-6 border-t border-[#e2e8f8] flex flex-col md:flex-row items-center justify-between gap-4 text-[#414753] text-xs">
             <p>© AraboAir Travel Intelligence.</p>

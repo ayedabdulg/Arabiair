@@ -298,15 +298,15 @@ const GUIDE_CITIES: Array<[string, string, RegExp, boolean]> = [
   ['marrakech', 'مراكش', /مراكش|marrakech|marrakesh/i, true],
 ];
 
-function assistantLinks(prompt: string) {
+function assistantLinks(prompt: string, en = false) {
   const links: Array<{ label: string; url: string }> = [];
   let intl = false;
   for (const [slug, ar, re, isIntl] of GUIDE_CITIES) {
-    if (re.test(prompt) && links.length < 4) { links.push({ label: `دليل فنادق ${ar}`, url: `/hotels/${slug}/` }); intl = intl || isIntl; }
+    if (re.test(prompt) && links.length < 4) { links.push({ label: en ? `Hotels guide: ${slug.charAt(0).toUpperCase() + slug.slice(1)}` : `دليل فنادق ${ar}`, url: en ? `/en/hotels/${slug}/` : `/hotels/${slug}/` }); intl = intl || isIntl; }
   }
-  links.push({ label: 'ابحث عن رحلات طيران', url: 'https://flights.araboair.com/?currency=sar&locale=ar' });
-  if (intl) links.push({ label: 'شريحة إنترنت eSIM', url: 'https://airalo.tpx.lu/Emz5PDYg' });
-  if (!links.some(l => l.url.startsWith('/hotels/'))) links.push({ label: 'كل أدلة الفنادق', url: '/hotels/' });
+  links.push(en ? { label: 'Search flights', url: 'https://flights.araboair.com/?currency=sar&locale=en' } : { label: 'ابحث عن رحلات طيران', url: 'https://flights.araboair.com/?currency=sar&locale=ar' });
+  if (intl) links.push({ label: en ? 'eSIM data' : 'شريحة إنترنت eSIM', url: 'https://airalo.tpx.lu/Emz5PDYg' });
+  if (!links.some(l => l.url.includes('/hotels/'))) links.push(en ? { label: 'All hotel guides', url: '/en/hotels/' } : { label: 'كل أدلة الفنادق', url: '/hotels/' });
   return links;
 }
 
@@ -335,18 +335,19 @@ Return ONLY valid JSON.`;
 }
 
 async function travelAi(req: Request, env: Env) {
-  const { prompt } = (await req.json().catch(() => ({}))) as { prompt?: string };
+  const { prompt, lang } = (await req.json().catch(() => ({}))) as { prompt?: string; lang?: string };
   if (!prompt) return json({ error: 'Prompt is required' }, 400);
   const q = prompt.slice(0, 1000);
-  const links = assistantLinks(q);
-  const tips = ['أفضل وقت للحجز؟', 'فنادق قريبة من الحرم', 'رحلة عائلية 4 أيام'];
+  const en = lang === 'en' || !/[\u0600-\u06FF]/.test(q);
+  const links = assistantLinks(q, en);
+  const tips = en ? ['Best time to book?', 'Hotels near the Haram', 'Family trip to Dubai'] : ['أفضل وقت للحجز؟', 'فنادق قريبة من الحرم', 'رحلة عائلية 4 أيام'];
   const fallback = {
-    response: 'المساعد مشغول حاليًا. تقدر تبدأ من الروابط بالأسفل: ابحث عن الطيران أو افتح دليل الفنادق للمدينة التي تريدها.',
+    response: en ? 'The assistant is busy right now. Start from the links below: search flights or open a city hotel guide.' : 'المساعد مشغول حاليًا. تقدر تبدأ من الروابط بالأسفل: ابحث عن الطيران أو افتح دليل الفنادق للمدينة التي تريدها.',
     tips, links,
   };
   if (!env.GEMINI_API_KEY && !env.AI) return json(fallback);
   const system = `أنت "مساعد AraboAir"، مساعد سفر للمسافرين من السعودية والخليج. اليوم ${new Date().toISOString().slice(0, 10)}.
-- أجب بالعربية الفصحى المبسطة، باختصار (من 4 إلى 8 أسطر)، وبنقاط عند الحاجة.
+- أجب بنفس لغة المستخدم: بالعربية الفصحى المبسطة إذا كتب بالعربية، وبالإنجليزية إذا كتب بالإنجليزية. باختصار (من 4 إلى 8 أسطر)، وبنقاط عند الحاجة.
 - ساعد في اختيار الوجهة والتوقيت والميزانية التقريبية وما يحتاجه المسافر (فندق، توصيلة مطار، شريحة إنترنت، جولات).
 - لا تخترع أسعارًا أو مواعيد رحلات أو توفرًا. قل إن الأسعار الحقيقية تظهر عند البحث في الموقع.
 - اكتب نصًا عاديًا بدون رموز تنسيق مثل النجوم أو العناوين، واستخدم • للنقاط.
