@@ -1,0 +1,24 @@
+{
+  "name": "AraboAir | قارن أسعار الطيران والفنادق",
+  "short_name": "AraboAir",
+  "description": "قارن أسعار الطيران والفنادق من مئات المواقع واحجز الأرخص.",
+  "id": "/",
+  "start_url": "/?source=pwa",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#ffffff",
+  "theme_color": "#005ab4",
+  "lang": "ar",
+  "dir": "rtl",
+  "categories": ["travel"],
+  "icons": [
+    { "src": "/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ],
+  "shortcuts": [
+    { "name": "أدلة الفنادق", "short_name": "الفنادق", "url": "/hotels/", "icons": [{ "src": "/icon-192.png", "sizes": "192x192" }] },
+    { "name": "ابحث عن رحلات", "short_name": "الطيران", "url": "https://flights.araboair.com/?currency=sar&locale=ar", "icons": [{ "src": "/icon-192.png", "sizes": "192x192" }] }
+  ]
+}
