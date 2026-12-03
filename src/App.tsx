@@ -1223,9 +1223,6 @@ export default function App() {
               <span className="material-symbols-outlined text-[16px]">payments</span>
               <span>{currentCurrency.code} ({currentCurrency.symbol})</span>
             </button>
-            <div className="w-8 h-8 rounded-full bg-[#005ab4] flex items-center justify-center text-white cursor-pointer" onClick={() => setActiveTab('my-trips')}>
-              <span className="material-symbols-outlined text-[18px]">person</span>
-            </div>
           </div>
         </div>
       </header>
