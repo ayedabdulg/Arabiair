@@ -11,7 +11,7 @@ export interface PreviewSearchParams {
 const t = (lang: Lang, ar: string, en: string) => (lang === 'ar' ? ar : en);
 const fmtTime = (iso: string | null) => (iso ? iso.slice(11, 16) : '—');
 const fmtDate = (iso: string | null) => (iso ? iso.slice(0, 10) : '—');
-const fmtDur = (m: number | null, lang: Lang) => (m == null ? '—' : `${Math.floor(m / 60)}${t(lang, 'س', 'h')} ${m % 60}${t(lang, 'د', 'm')}`);
+const fmtDur = (m: number | null, lang: Lang) => (m == null ? '—' : lang === 'ar' ? `${Math.floor(m / 60)} س ${m % 60} د` : `${Math.floor(m / 60)}h ${m % 60}m`);
 const money = (v: number | null | undefined, cur: string | null | undefined) => (v == null || !cur ? '—' : `${Number(v).toLocaleString('en-US', { maximumFractionDigits: 2 })} ${cur}`);
 
 export function TestBadge({ lang }: { lang: Lang }) {
@@ -61,11 +61,11 @@ function SourceHeader({ icon, title, note, status, lang }: { icon: string; title
 function DuffelOfferCard({ o, lang, onReview }: { o: any; lang: Lang; onReview: () => void }) {
   return (
     <div className="bg-white rounded-2xl border border-amber-200 shadow-sm p-4 flex flex-col gap-3">
-      <div className="flex items-center justify-between gap-2">
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2 min-w-0">
           {o.airlineLogo ? <img src={o.airlineLogo} alt={o.airline} className="w-9 h-9 rounded-lg object-contain bg-slate-50 p-1" onError={e => ((e.target as HTMLElement).style.display = 'none')} /> : null}
           <div className="min-w-0">
-            <div className="font-bold text-sm truncate">{o.airline}</div>
+            <div className="font-bold text-sm">{o.airline}</div>
             <div className="text-[11px] text-slate-500 font-mono" dir="ltr">{o.slices.map((s: any) => s.flights.join('/')).join(' · ')}</div>
           </div>
         </div>
@@ -103,15 +103,23 @@ function DuffelOfferCard({ o, lang, onReview }: { o: any; lang: Lang; onReview: 
   );
 }
 
+const AIRLINE_EN: Record<string, string> = { SV: 'Saudia', TK: 'Turkish Airlines', MS: 'EgyptAir', EK: 'Emirates', QR: 'Qatar Airways', FZ: 'flydubai', XY: 'flynas', F3: 'flyadeal', J9: 'Jazeera Airways', GF: 'Gulf Air', WY: 'Oman Air', G9: 'Air Arabia', KU: 'Kuwait Airways', PC: 'Pegasus' };
+function archivedStops(d: string, lang: Lang) {
+  if (d === 'مباشر') return t(lang, 'مباشر', 'Direct');
+  const n = /^(\d+) توقف$/.exec(d || '')?.[1];
+  return n ? t(lang, `${n} توقف`, `${n} stop${n === '1' ? '' : 's'}`) : '—';
+}
+
 function ArchivedCard({ f, lang }: { f: any; lang: Lang }) {
+  const name = lang === 'ar' ? f.airline : (AIRLINE_EN[f.code] || f.code || f.airline);
   return (
     <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-4 flex items-center justify-between gap-3">
       <div className="flex items-center gap-3 min-w-0">
-        {f.airlineLogo ? <img src={f.airlineLogo} alt={f.airline} className="w-9 h-9 rounded-lg object-contain bg-slate-50 p-1" onError={e => ((e.target as HTMLElement).style.display = 'none')} /> : null}
+        {f.airlineLogo ? <img src={f.airlineLogo} alt={name} className="w-9 h-9 rounded-lg object-contain bg-slate-50 p-1" onError={e => ((e.target as HTMLElement).style.display = 'none')} /> : null}
         <div className="min-w-0">
-          <div className="font-bold text-sm truncate">{f.airline}</div>
+          <div className="font-bold text-sm truncate">{name}</div>
           <div className="text-[11px] text-slate-500" dir="ltr">{f.depCode} {f.depTime} → {f.arrCode} · {f.departureDate}{f.returnDate ? ' / ' + f.returnDate : ''}</div>
-          <div className="text-[11px] text-slate-500">{f.duration} · {t(lang, 'وقت الوصول والأمتعة: غير متوفرة في الأسعار المؤرشفة', 'Arrival & baggage: not in archived data')}</div>
+          <div className="text-[11px] text-slate-500">{archivedStops(f.duration, lang)} · {t(lang, 'وقت الوصول والأمتعة: غير متوفرة في الأسعار المؤرشفة', 'Arrival & baggage: not in archived data')}</div>
         </div>
       </div>
       <div className="text-end shrink-0">
