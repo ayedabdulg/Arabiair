@@ -1,7 +1,7 @@
 {
   // Cloudflare Worker for araboair.com: static site from ./dist + API routes in worker/index.ts.
   // Secrets (set in the Cloudflare dashboard → araboaur → Settings → Variables and Secrets):
-  //   GEMINI_API_KEY, TRAVELPAYOUTS_API_TOKEN
+  //   TRAVELPAYOUTS_API_TOKEN (GEMINI_API_KEY optional). The assistant uses the free Workers AI binding AI.
   "name": "araboaur",
   "main": "worker/index.ts",
   "compatibility_date": "2026-10-01",
@@ -11,5 +11,6 @@
     "not_found_handling": "single-page-application",
     "run_worker_first": ["/api/*", "/go/*"]
   },
+  "ai": { "binding": "AI" },
   "observability": { "enabled": true }
 }

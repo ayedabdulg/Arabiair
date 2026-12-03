@@ -35,6 +35,7 @@ interface ChatMessage {
   sender: 'user' | 'ai';
   text: string;
   tips?: string[];
+  links?: { label: string; url: string }[];
   timestamp: string;
 }
 
@@ -977,6 +978,7 @@ export default function App() {
         sender: 'ai',
         text: data.response || 'عذراً، لم أتمكن من الرد حالياً.',
         tips: data.tips || [],
+        links: Array.isArray(data.links) ? data.links : [],
         timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
       };
       setChatMessages((prev) => [...prev, aiMsg]);
@@ -2485,6 +2487,21 @@ export default function App() {
                       }`}
                     >
                       <p className="whitespace-pre-line">{msg.text}</p>
+                      {msg.links && msg.links.length > 0 && (
+                        <div className="flex flex-wrap gap-2 mt-3">
+                          {msg.links.map((l, i) => (
+                            <a
+                              key={i}
+                              href={l.url}
+                              target={l.url.startsWith('/') ? '_self' : '_blank'}
+                              rel={l.url.startsWith('/') ? undefined : 'nofollow sponsored noopener'}
+                              className="px-3 py-1.5 bg-[#005ab4] text-white text-xs rounded-lg font-bold hover:bg-[#00458d]"
+                            >
+                              {l.label}
+                            </a>
+                          ))}
+                        </div>
+                      )}
                       {msg.tips && msg.tips.length > 0 && (
                         <div className="flex flex-wrap gap-1.5 mt-3 pt-2 border-t border-slate-200/60">
                           {msg.tips.map((tip, i) => (

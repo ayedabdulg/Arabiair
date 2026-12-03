@@ -8,7 +8,11 @@ interface Env {
   ASSETS: { fetch: (req: Request) => Promise<Response> };
   GEMINI_API_KEY?: string;
   TRAVELPAYOUTS_API_TOKEN?: string;
+  // Cloudflare Workers AI binding (free daily allocation on the Workers Free plan).
+  AI?: { run: (model: string, input: unknown) => Promise<any> };
 }
+
+const WORKERS_AI_MODEL = '@cf/google/gemma-4-26b-a4b-it';
 
 const MARKER = '777343';
 // Temporary fallback while the secrets are not set on this Worker: the old Cloud Run backend.
@@ -259,6 +263,50 @@ async function gemini(env: Env, system: string, prompt: string, temperature: num
   return (body?.candidates?.[0]?.content?.parts || []).map((p: any) => p.text || '').join('');
 }
 
+
+// One entry point for the assistant: Gemini if a key is configured, otherwise free Cloudflare Workers AI.
+async function llm(env: Env, system: string, prompt: string, temperature: number): Promise<string> {
+  if (env.GEMINI_API_KEY) return gemini(env, system, prompt, temperature);
+  if (!env.AI) throw new Error('no ai');
+  const out = await env.AI.run(WORKERS_AI_MODEL, {
+    messages: [{ role: 'system', content: system }, { role: 'user', content: prompt }],
+    max_tokens: 700, temperature,
+  });
+  const text = typeof out === 'string' ? out
+    : out?.response ?? out?.choices?.[0]?.message?.content ?? out?.result?.response ?? '';
+  return String(text || '').trim();
+}
+
+const GUIDE_CITIES: Array<[string, string, RegExp, boolean]> = [
+  ['makkah', 'مكة', /مك[ةه]|makkah|mecca|عمر[ةه]|الحرم/i, false],
+  ['madinah', 'المدينة المنورة', /المدين[ةه]|madinah|medina/i, false],
+  ['jeddah', 'جدة', /جد[ةه]|jeddah/i, false],
+  ['riyadh', 'الرياض', /الرياض|riyadh/i, false],
+  ['dammam', 'الدمام', /الدمام|dammam/i, false],
+  ['khobar', 'الخبر', /الخبر|khobar/i, false],
+  ['alula', 'العلا', /العلا|alula|al ula/i, false],
+  ['abha', 'أبها', /[أا]بها|abha/i, false],
+  ['yanbu', 'ينبع', /ينبع|yanbu/i, false],
+  ['dubai', 'دبي', /دبي|dubai/i, true],
+  ['cairo', 'القاهرة', /القاهر[ةه]|مصر|cairo|egypt/i, true],
+  ['istanbul', 'إسطنبول', /[إا]سطنبول|تركيا|istanbul|turkey/i, true],
+  ['baku', 'باكو', /باكو|[أا]ذربيجان|baku|azerbaijan/i, true],
+  ['casablanca', 'الدار البيضاء', /الدار البيضاء|كازابلانكا|casablanca/i, true],
+  ['marrakech', 'مراكش', /مراكش|marrakech|marrakesh/i, true],
+];
+
+function assistantLinks(prompt: string) {
+  const links: Array<{ label: string; url: string }> = [];
+  let intl = false;
+  for (const [slug, ar, re, isIntl] of GUIDE_CITIES) {
+    if (re.test(prompt) && links.length < 4) { links.push({ label: `دليل فنادق ${ar}`, url: `/hotels/${slug}/` }); intl = intl || isIntl; }
+  }
+  links.push({ label: 'ابحث عن رحلات طيران', url: 'https://flights.araboair.com/?currency=sar&locale=ar' });
+  if (intl) links.push({ label: 'شريحة إنترنت eSIM', url: 'https://airalo.tpx.lu/Emz5PDYg' });
+  if (!links.some(l => l.url.startsWith('/hotels/'))) links.push({ label: 'كل أدلة الفنادق', url: '/hotels/' });
+  return links;
+}
+
 const PARSE_FALLBACK = {
   originCode: 'JED', destinationCode: 'IST', departureDate: '', returnDate: null, adults: 1, maxStops: 2,
   sortPreference: 'price', summaryText: 'رحلة من جدة (JED) إلى إسطنبول (IST)', clarificationNeeded: null,
@@ -267,7 +315,7 @@ const PARSE_FALLBACK = {
 async function aiParse(req: Request, env: Env) {
   const { prompt } = (await req.json().catch(() => ({}))) as { prompt?: string };
   if (!prompt) return json({ error: 'Prompt is required' }, 400);
-  if (!env.GEMINI_API_KEY) return json({ success: true, ...PARSE_FALLBACK });
+  if (!env.GEMINI_API_KEY && !env.AI) return json({ success: true, ...PARSE_FALLBACK });
   const system = `You are an AI flight search parser for AraboAir. Today is ${new Date().toISOString().slice(0, 10)}.
 Extract flight search details from the user prompt into strict JSON with keys:
 originCode, destinationCode (IATA codes; default JED / IST if unknown), departureDate (YYYY-MM-DD, in the future),
@@ -275,7 +323,7 @@ returnDate (YYYY-MM-DD or null), adults (number, default 1), maxStops (0-4, defa
 summaryText (Arabic summary), clarificationNeeded (Arabic follow-up question if destination or dates are missing, else null).
 Return ONLY valid JSON.`;
   try {
-    const text = await gemini(env, system, prompt.slice(0, 2000), 0.2);
+    const text = await llm(env, system, prompt.slice(0, 2000), 0.2);
     const parsed = JSON.parse(text.replace(/```json/g, '').replace(/```/g, '').trim());
     return json({ success: true, ...parsed });
   } catch {
@@ -286,18 +334,23 @@ Return ONLY valid JSON.`;
 async function travelAi(req: Request, env: Env) {
   const { prompt } = (await req.json().catch(() => ({}))) as { prompt?: string };
   if (!prompt) return json({ error: 'Prompt is required' }, 400);
+  const q = prompt.slice(0, 1000);
+  const links = assistantLinks(q);
+  const tips = ['أفضل وقت للحجز؟', 'فنادق قريبة من الحرم', 'رحلة عائلية 4 أيام'];
   const fallback = {
-    response: `بناءً على طلبك "${prompt.slice(0, 200)}"، يقترح مساعد AraboAir استعراض أفضل عروض الطيران والفنادق عبر شركائنا.`,
-    tips: ['مقارنة رحلات المباشر والترانزيت', 'الأسعار قابلة للتغيير وتُحدَّث لدى موقع الحجز'],
+    response: 'المساعد مشغول حاليًا. تقدر تبدأ من الروابط بالأسفل: ابحث عن الطيران أو افتح دليل الفنادق للمدينة التي تريدها.',
+    tips, links,
   };
-  if (!env.GEMINI_API_KEY) return json(fallback);
-  const system = `You are AraboAir AI, a Gulf travel assistant. When asked about flights, hotels or deals for a destination,
-summarise cheap flight and stay options, recommend AraboAir's booking partners (Aviasales for flights; Klook for hotels, tours and activities;
-Kiwitaxi or GetTransfer for airport transfers; Airalo for eSIM), and give tips on prices and the best time to visit.
-Never invent exact prices. Respond in fluent, professional Arabic.`;
+  if (!env.GEMINI_API_KEY && !env.AI) return json(fallback);
+  const system = `أنت "مساعد AraboAir"، مساعد سفر للمسافرين من السعودية والخليج. اليوم ${new Date().toISOString().slice(0, 10)}.
+- أجب بالعربية الفصحى المبسطة، باختصار (من 4 إلى 8 أسطر)، وبنقاط عند الحاجة.
+- ساعد في اختيار الوجهة والتوقيت والميزانية التقريبية وما يحتاجه المسافر (فندق، توصيلة مطار، شريحة إنترنت، جولات).
+- لا تخترع أسعارًا أو مواعيد رحلات أو توفرًا. قل إن الأسعار الحقيقية تظهر عند البحث في الموقع.
+- لا تكتب روابط في ردك؛ الموقع يضيف روابط البحث والأدلة تحت ردك تلقائيًا.
+- إذا كان السؤال خارج السفر فاعتذر بلطف وأعد الحديث إلى السفر.`;
   try {
-    const text = await gemini(env, system, prompt.slice(0, 2000), 0.7);
-    return json({ response: text || fallback.response, tips: ['أرخص العروض متوفرة عبر شركائنا المعتمدين', 'الأسعار قابلة للتغيير وتُحدَّث لدى موقع الحجز'] });
+    const text = await llm(env, system, q, 0.5);
+    return json({ response: text || fallback.response, tips, links });
   } catch {
     return json(fallback);
   }
@@ -314,8 +367,8 @@ export default {
       if (p === '/api/travel/search' && req.method === 'GET') return await flightSearch(url, env);
       if (p === '/api/travel/hotel-directory') return hotelDirectory(url);
       if (p === '/api/travel/hotels') return hotelAvailability();
-      if (p === '/api/travel/ai-parse' && req.method === 'POST') return env.GEMINI_API_KEY ? await aiParse(req, env) : await legacyPost(p, req);
-      if (p === '/api/travel-ai' && req.method === 'POST') return env.GEMINI_API_KEY ? await travelAi(req, env) : await legacyPost(p, req);
+      if (p === '/api/travel/ai-parse' && req.method === 'POST') return (env.GEMINI_API_KEY || env.AI) ? await aiParse(req, env) : await legacyPost(p, req);
+      if (p === '/api/travel-ai' && req.method === 'POST') return await travelAi(req, env);
       if (p.startsWith('/api/')) return json({ error: 'Not found' }, 404);
     } catch {
       return json({ success: false, error: 'Service temporarily unavailable' }, 502);
