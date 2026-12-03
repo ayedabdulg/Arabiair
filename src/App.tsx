@@ -1182,7 +1182,6 @@ export default function App() {
                 { id: 'flights', label: language === 'ar' ? 'رحلات الطيران' : 'Flights' },
                 { id: 'hotels', label: language === 'ar' ? 'الفنادق' : 'Hotels' },
                 { id: 'ai-assistant', label: language === 'ar' ? 'المساعد الذكي AI' : 'AI Assistant' },
-                { id: 'my-trips', label: language === 'ar' ? `رحلاتي (${myTrips.length})` : `My Trips (${myTrips.length})` },
               ].map((tab) => (
                 <button
                   key={tab.id}
@@ -3066,7 +3065,7 @@ export default function App() {
                 <span className="font-bold text-lg text-[#005ab4]">& Partners</span>
               </div>
               <p className="text-sm text-[#414753] max-w-md">
-                منصة ذكاء السفر الفاخر لمنطقة الخليج العربي بالتعاون مع شركائنا المعتمدين (Aviasales و Kiwi.com).
+                قارن أسعار الطيران والفنادق من مئات المواقع، واحجز مباشرة لدى شركائنا مثل Aviasales وKlook.
               </p>
             </div>
           </div>
