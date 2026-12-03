@@ -528,6 +528,9 @@ export default function App() {
   useEffect(() => {
     document.documentElement.lang = language;
     document.documentElement.dir = language === 'ar' ? 'rtl' : 'ltr';
+    document.title = language === 'ar'
+      ? 'AraboAir | قارن أسعار الطيران والفنادق واحجز الأرخص'
+      : 'AraboAir | Compare flight & hotel prices and book the cheapest';
     try { localStorage.setItem('araboair_lang', language); } catch {}
   }, [language]);
   const [activeTab, setActiveTab] = useState<'home' | 'flights' | 'hotels' | 'ai-assistant' | 'my-trips'>('home');
