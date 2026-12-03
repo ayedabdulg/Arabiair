@@ -274,7 +274,9 @@ async function llm(env: Env, system: string, prompt: string, temperature: number
   });
   const text = typeof out === 'string' ? out
     : out?.response ?? out?.choices?.[0]?.message?.content ?? out?.result?.response ?? '';
-  return String(text || '').trim();
+  const t = (typeof text === 'string' ? text : Array.isArray(text) ? text.map((c: any) => c?.text ?? '').join('') : '').trim();
+  if (!t) throw new Error('empty ai output: ' + JSON.stringify(out).slice(0, 300));
+  return t;
 }
 
 const GUIDE_CITIES: Array<[string, string, RegExp, boolean]> = [
