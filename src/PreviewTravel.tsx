@@ -98,10 +98,14 @@ function DuffelOfferCard({ o, lang, onReview }: { o: any; lang: Lang; onReview: 
       </div>
       <div className="flex items-end justify-between gap-3 border-t border-slate-100 pt-3">
         <div>
-          <div className="text-xl font-extrabold text-[#005ab4]" dir="ltr">{money(o.totalAmount, o.currency)}</div>
-          <div className="text-[11px] text-slate-500" dir="ltr">
-            {localLine(o, lang)}
-          </div>
+          {o.localEstimate && o.localEstimate.currency !== o.currency ? (
+            <>
+              <div className="text-xl font-extrabold text-[#005ab4]" dir="ltr">≈ {Number(o.localEstimate.amount).toLocaleString('en-US')} {o.localEstimate.currency}</div>
+              <div className="text-[11px] text-slate-500">{t(lang, 'تقديري · السعر الأصلي', 'Estimate · original price')} <span dir="ltr">{money(o.totalAmount, o.currency)}</span></div>
+            </>
+          ) : (
+            <div className="text-xl font-extrabold text-[#005ab4]" dir="ltr">{money(o.totalAmount, o.currency)}</div>
+          )}
         </div>
         <button onClick={onReview} className="px-4 py-2.5 rounded-xl bg-amber-500 text-white text-xs font-bold hover:bg-amber-600">
           {t(lang, 'مراجعة تجريبية', 'Test review')}
@@ -187,6 +191,7 @@ function CheckoutReview({ offer, lang, currency, onClose }: { offer: any; lang: 
               <div className="flex justify-between"><span>{t(lang, 'الضرائب', 'Taxes')}</span><span dir="ltr">{money(o.taxAmount, o.taxCurrency)}</span></div>
               <div className="flex justify-between"><span>{t(lang, 'رسوم AraboAir', 'AraboAir fees')}</span><span dir="ltr">0.00 {o.currency}</span></div>
               <div className="flex justify-between font-extrabold border-t border-slate-100 pt-1.5"><span>{t(lang, 'الإجمالي', 'Total')}</span><span dir="ltr">{money(o.totalAmount, o.currency)}</span></div>
+              {o.localEstimate && o.localEstimate.currency !== o.currency && <div className="flex justify-between font-extrabold text-[#005ab4]"><span>{t(lang, 'الإجمالي بعملتك (تقديري)', 'Total in your currency (estimate)')}</span><span dir="ltr">≈ {Number(o.localEstimate.amount).toLocaleString('en-US')} {o.localEstimate.currency}</span></div>}
               <div className="text-[11px] text-slate-500 text-end">{localLine(o, lang)}{o.localEstimate && o.localEstimate.currency !== o.currency ? ` · ${o.localEstimate.source}` : ''}</div>
               <div className="text-[11px] text-slate-500">{t(lang, `الدفع والتحصيل يكونان بعملة المزوّد (${o.currency})؛ السعر بعملتك للتوضيح فقط.`, `Charged in the provider currency (${o.currency}); your-currency price is for guidance only.`)}</div>
               <div className="text-[11px] text-slate-500">{t(lang, 'التغيير', 'Change')}: {conditionText(o.conditions.change, lang)} · {t(lang, 'الاسترداد', 'Refund')}: {conditionText(o.conditions.refund, lang)}</div>
