@@ -14,6 +14,13 @@ const fmtDate = (iso: string | null) => (iso ? iso.slice(0, 10) : '—');
 const fmtDur = (m: number | null, lang: Lang) => (m == null ? '—' : lang === 'ar' ? `${Math.floor(m / 60)} س ${m % 60} د` : `${Math.floor(m / 60)}h ${m % 60}m`);
 const money = (v: number | null | undefined, cur: string | null | undefined) => (v == null || !cur ? '—' : `${Number(v).toLocaleString('en-US', { maximumFractionDigits: 2 })} ${cur}`);
 
+function localLine(o: any, lang: Lang) {
+  const e = o.localEstimate;
+  if (e && e.currency === o.currency) return t(lang, 'السعر بعملتك مباشرة', 'Already in your currency');
+  if (e) return `≈ ${Number(e.amount).toLocaleString('en-US')} ${e.currency} ${t(lang, '(تقديري)', '(estimate)')}`;
+  return t(lang, 'لا يوجد تحويل موثوق لعملتك', 'No reliable conversion to your currency');
+}
+
 export function TestBadge({ lang }: { lang: Lang }) {
   return (
     <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2.5 py-0.5 text-[11px] font-bold text-amber-800 border border-amber-300">
@@ -23,10 +30,11 @@ export function TestBadge({ lang }: { lang: Lang }) {
   );
 }
 
-export function PreviewBanner({ lang }: { lang: Lang }) {
+export function PreviewBanner({ lang, country, currency }: { lang: Lang; country?: string | null; currency?: string }) {
   return (
     <div className="w-full bg-amber-50 border-b border-amber-300 text-amber-900 text-xs font-bold text-center py-1.5 px-3">
       {t(lang, 'نسخة تطوير خاصة (Duffel Test Mode) — لا حجوزات ولا مدفوعات حقيقية', 'Private development preview (Duffel Test Mode) — no real bookings or payments')}
+      {country ? <span className="font-normal"> · {t(lang, `دولتك: ${country} · العملة: ${currency}`, `Your country: ${country} · Currency: ${currency}`)}</span> : null}
     </div>
   );
 }
@@ -92,7 +100,7 @@ function DuffelOfferCard({ o, lang, onReview }: { o: any; lang: Lang; onReview: 
         <div>
           <div className="text-xl font-extrabold text-[#005ab4]" dir="ltr">{money(o.totalAmount, o.currency)}</div>
           <div className="text-[11px] text-slate-500" dir="ltr">
-            {o.sarEstimate != null ? `≈ ${o.sarEstimate.toLocaleString('en-US')} SAR ${t(lang, '(تقديري)', '(estimate)')}` : t(lang, 'لا يوجد تحويل موثوق للريال', 'No reliable SAR conversion')}
+            {localLine(o, lang)}
           </div>
         </div>
         <button onClick={onReview} className="px-4 py-2.5 rounded-xl bg-amber-500 text-white text-xs font-bold hover:bg-amber-600">
@@ -131,13 +139,13 @@ function ArchivedCard({ f, lang }: { f: any; lang: Lang }) {
   );
 }
 
-function CheckoutReview({ offer, lang, onClose }: { offer: any; lang: Lang; onClose: () => void }) {
+function CheckoutReview({ offer, lang, currency, onClose }: { offer: any; lang: Lang; currency: string; onClose: () => void }) {
   const [stage, setStage] = useState<'form' | 'loading' | 'review'>('form');
   const [pax, setPax] = useState({ given: 'Test', family: 'Traveller', email: 'test.traveller@example.com', phone: '+966500000000', born: '1990-01-01', gender: 'm' });
   const [fresh, setFresh] = useState<any>(null);
   const toReview = async () => {
     setStage('loading');
-    const r = await fetch('/api/duffel/offer/' + encodeURIComponent(offer.id)).then(x => x.json()).catch(() => ({ ok: false, error: 'network' }));
+    const r = await fetch('/api/duffel/offer/' + encodeURIComponent(offer.id) + '?currency=' + currency).then(x => x.json()).catch(() => ({ ok: false, error: 'network' }));
     setFresh(r);
     setStage('review');
   };
@@ -179,7 +187,8 @@ function CheckoutReview({ offer, lang, onClose }: { offer: any; lang: Lang; onCl
               <div className="flex justify-between"><span>{t(lang, 'الضرائب', 'Taxes')}</span><span dir="ltr">{money(o.taxAmount, o.taxCurrency)}</span></div>
               <div className="flex justify-between"><span>{t(lang, 'رسوم AraboAir', 'AraboAir fees')}</span><span dir="ltr">0.00 {o.currency}</span></div>
               <div className="flex justify-between font-extrabold border-t border-slate-100 pt-1.5"><span>{t(lang, 'الإجمالي', 'Total')}</span><span dir="ltr">{money(o.totalAmount, o.currency)}</span></div>
-              {o.sarEstimate != null && <div className="text-[11px] text-slate-500 text-end" dir="ltr">≈ {o.sarEstimate.toLocaleString('en-US')} SAR {t(lang, '(تقديري', '(estimate')}{o.fx ? ` · ${o.fx.source}` : ''})</div>}
+              <div className="text-[11px] text-slate-500 text-end">{localLine(o, lang)}{o.localEstimate && o.localEstimate.currency !== o.currency ? ` · ${o.localEstimate.source}` : ''}</div>
+              <div className="text-[11px] text-slate-500">{t(lang, `الدفع والتحصيل يكونان بعملة المزوّد (${o.currency})؛ السعر بعملتك للتوضيح فقط.`, `Charged in the provider currency (${o.currency}); your-currency price is for guidance only.`)}</div>
               <div className="text-[11px] text-slate-500">{t(lang, 'التغيير', 'Change')}: {conditionText(o.conditions.change, lang)} · {t(lang, 'الاسترداد', 'Refund')}: {conditionText(o.conditions.refund, lang)}</div>
               <div className="text-[11px] text-slate-500">{t(lang, 'ينتهي العرض', 'Expires')}: <span dir="ltr">{o.expiresAt || '—'}</span> · {t(lang, 'آخر تحديث', 'Refreshed')}: <span dir="ltr">{o.retrievedAt?.slice(11, 19)} UTC</span></div>
             </div>
@@ -224,12 +233,12 @@ function PriceAlertBox({ p, lang }: { p: PreviewSearchParams; lang: Lang }) {
   );
 }
 
-export function PreviewFlightResults({ params, lang, onClose }: { params: PreviewSearchParams; lang: Lang; onClose: () => void }) {
+export function PreviewFlightResults({ params, lang, currency, onClose }: { params: PreviewSearchParams; lang: Lang; currency: string; onClose: () => void }) {
   const [data, setData] = useState<any>(null);
   const [loading, setLoading] = useState(true);
   const [tab, setTab] = useState<'all' | 'partner' | 'test'>('all');
   const [review, setReview] = useState<any>(null);
-  const qs = useMemo(() => new URLSearchParams({ ...params, returnDate: params.returnDate || '', adults: String(params.adults), children: String(params.children), infants: String(params.infants) } as any).toString(), [params]);
+  const qs = useMemo(() => new URLSearchParams({ ...params, returnDate: params.returnDate || '', adults: String(params.adults), children: String(params.children), infants: String(params.infants), currency } as any).toString(), [params, currency]);
   useEffect(() => {
     let alive = true;
     setLoading(true);
@@ -244,6 +253,7 @@ export function PreviewFlightResults({ params, lang, onClose }: { params: Previe
         <div>
           <h2 className="text-lg font-extrabold" dir="ltr">{params.origin} → {params.destination}</h2>
           <p className="text-xs text-slate-500" dir="ltr">{params.departureDate}{params.returnDate ? ' – ' + params.returnDate : ''} · {params.adults + params.children + params.infants} pax · {params.cabinClass}</p>
+          {data?.displayCurrency && <p className="text-[11px] text-slate-500">{t(lang, `العملة المعروضة: ${data.displayCurrency}`, `Display currency: ${data.displayCurrency}`)}{data.duffel?.priceCurrency ? t(lang, ` · عملة Duffel: ${data.duffel.priceCurrency}`, ` · Duffel currency: ${data.duffel.priceCurrency}`) : ''}</p>}
           {data?.retrievedAt && <p className="text-[11px] text-slate-400">{t(lang, 'وقت البحث', 'Searched at')}: <span dir="ltr">{data.retrievedAt.replace('T', ' ').slice(0, 19)} UTC</span></p>}
         </div>
         <div className="flex gap-2">
@@ -290,21 +300,21 @@ export function PreviewFlightResults({ params, lang, onClose }: { params: Previe
           <PriceAlertBox p={params} lang={lang} />
         </>
       )}
-      {review && <CheckoutReview offer={review} lang={lang} onClose={() => setReview(null)} />}
+      {review && <CheckoutReview offer={review} lang={lang} currency={currency} onClose={() => setReview(null)} />}
     </div>
   );
 }
 
 const STAYS_CITIES: Array<[string, string, string]> = [['DXB', 'دبي', 'Dubai'], ['IST', 'إسطنبول', 'Istanbul'], ['LHR', 'لندن', 'London'], ['RUH', 'الرياض', 'Riyadh'], ['JED', 'جدة', 'Jeddah']];
 
-export function StaysPreview({ lang }: { lang: Lang }) {
+export function StaysPreview({ lang, currency = 'SAR' }: { lang: Lang; currency?: string }) {
   const [city, setCity] = useState('DXB');
   const [res, setRes] = useState<any>(null);
   const [loading, setLoading] = useState(false);
   const run = async (testHotels = false) => {
     setLoading(true);
     const d = (n: number) => new Date(Date.now() + n * 86_400_000).toISOString().slice(0, 10);
-    const qs = new URLSearchParams({ city, checkIn: d(30), checkOut: d(33), adults: '2', rooms: '1', ...(testHotels ? { testHotels: '1' } : {}) });
+    const qs = new URLSearchParams({ city, checkIn: d(30), checkOut: d(33), adults: '2', rooms: '1', currency, ...(testHotels ? { testHotels: '1' } : {}) });
     setRes(await fetch('/api/duffel/stays?' + qs).then(r => r.json()).catch(() => ({ enabled: false, error: 'network' })));
     setLoading(false);
   };
@@ -337,7 +347,7 @@ export function StaysPreview({ lang }: { lang: Lang }) {
                   {h.address && <div className="text-slate-500">{h.address}</div>}
                   <div className="text-slate-600">{h.amenities?.length ? h.amenities.join(' · ') : t(lang, 'المرافق غير متوفرة', 'Amenities not provided')}</div>
                   {h.rooms?.length ? h.rooms.map((r: any, i: number) => <div key={i} className="text-slate-600">{r.name}: {r.rates.map((x: any) => `${x.total} ${x.currency} (${x.board || '—'}, ${x.cancellation})`).join(' / ')}</div>) : <div className="text-slate-500">{t(lang, 'أنواع الغرف تظهر بعد جلب الأسعار التفصيلية', 'Room types appear after fetching all rates')}</div>}
-                  <div className="font-extrabold text-[#005ab4]" dir="ltr">{money(h.cheapestTotal, h.currency)}{h.sarEstimate != null ? ` · ≈ ${h.sarEstimate} SAR` : ''}</div>
+                  <div className="font-extrabold text-[#005ab4]" dir="ltr">{money(h.cheapestTotal, h.currency)}{h.localEstimate && h.localEstimate.currency !== h.currency ? ` · ≈ ${h.localEstimate.amount} ${h.localEstimate.currency}` : ''}</div>
                 </div>
               </div>
             ))}

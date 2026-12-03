@@ -707,10 +707,24 @@ export default function App() {
   const [partnerSearchUrl, setPartnerSearchUrl] = useState<string>('');
   // Dev preview only: true when the Worker answers /api/preview/config (araboair-dev). Production returns 404.
   const [previewMode, setPreviewMode] = useState(false);
+  const [previewCountry, setPreviewCountry] = useState<string | null>(null);
   const [previewSearch, setPreviewSearch] = useState<PreviewSearchParams | null>(null);
   useEffect(() => {
-    fetch('/api/preview/config').then(r => (r.ok ? r.json() : null)).then(c => { if (c?.preview) setPreviewMode(true); }).catch(() => {});
+    fetch('/api/preview/config').then(r => (r.ok ? r.json() : null)).then(c => {
+      if (!c?.preview) return;
+      setPreviewMode(true);
+      setPreviewCountry(c.country || null);
+      // Suggest the visitor's local currency unless they already picked one.
+      let saved: string | null = null;
+      try { saved = localStorage.getItem('araboair_currency'); } catch {}
+      const code = saved || c.suggestedCurrency;
+      const match = CURRENCIES_DATA.find(x => x.code === code);
+      if (match) setCurrentCurrency(match);
+    }).catch(() => {});
   }, []);
+  useEffect(() => {
+    if (previewMode) { try { localStorage.setItem('araboair_currency', currentCurrency.code); } catch {} }
+  }, [currentCurrency, previewMode]);
   const [lastSearchedRoute, setLastSearchedRoute] = useState<{
     origin: Airport;
     destination: Airport;
@@ -1262,7 +1276,7 @@ export default function App() {
 
       {/* Main Content Body */}
       <main className="w-full pt-14 lg:pt-20 bg-[#f9f9ff] flex-1">
-        {previewMode && <PreviewBanner lang={language} />}
+        {previewMode && <PreviewBanner lang={language} country={previewCountry} currency={currentCurrency.code} />}
 
         {activeTab === 'home' && (
           <div className="flex flex-col w-full">
@@ -1800,7 +1814,7 @@ export default function App() {
 
                 {previewMode && previewSearch && (
                   <div id="preview-results">
-                    <PreviewFlightResults params={previewSearch} lang={language} onClose={() => setPreviewSearch(null)} />
+                    <PreviewFlightResults params={previewSearch} lang={language} currency={currentCurrency.code} onClose={() => setPreviewSearch(null)} />
                   </div>
                 )}
 
@@ -2330,7 +2344,7 @@ export default function App() {
                 <h1 className="text-2xl md:text-3xl font-bold text-[#151c27]">{language === 'ar' ? 'حجز الفنادق وأماكن الإقامة' : 'Hotels & stays'}</h1>
               </div>
               <p className="text-sm text-[#414753]">{language === 'ar' ? 'ابحث عن أماكن الإقامة وقارن الأسعار، ويكتمل الحجز لدى الشريك.' : 'Search stays and compare prices; you book directly with our partner.'}</p>
-              {previewMode && <StaysPreview lang={language} />}
+              {previewMode && <StaysPreview lang={language} currency={currentCurrency.code} />}
             </div>
 
             {/* Dedicated Hotel Search Form */}

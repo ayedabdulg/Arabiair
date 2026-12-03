@@ -3,7 +3,7 @@
 // dashboard, never in code): GEMINI_API_KEY, TRAVELPAYOUTS_API_TOKEN.
 import hotelDirectoryRows from '../geonames-hotels.json';
 import { KLOOK_HOTELS, KLOOK_CITIES, KLOOK_CITY_TITLES } from './klook-hotels';
-import { previewEnabled, duffelTokenState, duffelFlightSearch, duffelGetOffer, duffelStaysSearch, type FlightQuery } from './duffel';
+import { previewEnabled, duffelTokenState, duffelFlightSearch, duffelGetOffer, duffelStaysSearch, currencyForCountry, normCurrency, type FlightQuery } from './duffel';
 
 interface Env {
   ASSETS: { fetch: (req: Request) => Promise<Response> };
@@ -428,19 +428,21 @@ async function unifiedFlightSearch(url: URL, env: Env) {
   const fq = readFlightQuery(url);
   if ('error' in fq) return { success: false, error: fq.error };
   const code = aviasalesCode({ ...fq, returnDate: fq.returnDate || '' });
-  const [duffel, tp] = await Promise.allSettled([duffelFlightSearch(env, fq), travelpayoutsArchived(fq, env)]);
+  const currency = normCurrency(url.searchParams.get('currency'));
+  const [duffel, tp] = await Promise.allSettled([duffelFlightSearch(env, fq, currency), travelpayoutsArchived(fq, env, currency)]);
   return {
     success: true,
     query: fq,
+    displayCurrency: currency,
     retrievedAt: new Date().toISOString(),
     duffel: duffel.status === 'fulfilled' ? duffel.value : { provider: 'Duffel (Test Mode)', ok: false, httpStatus: 0, error: 'Provider crashed', offers: [] },
     travelpayouts: tp.status === 'fulfilled' ? tp.value : { provider: 'Travelpayouts', ok: false, httpStatus: 0, error: 'Provider crashed', flights: [] },
     aviasales: {
       provider: 'Aviasales White Label (flights.araboair.com)',
       note: 'Live Aviasales results are not available to the app via API; this link opens the same search on the White Label.',
-      whiteLabelUrlAr: `https://flights.araboair.com/flights/${code}?currency=sar&locale=ar`,
-      whiteLabelUrlEn: `https://flights.araboair.com/flights/${code}?currency=sar&locale=en`,
-      partnerSearchUrl: aviasalesPartnerUrl(code, 'SAR'),
+      whiteLabelUrlAr: `https://flights.araboair.com/flights/${code}?currency=${currency.toLowerCase()}&locale=ar`,
+      whiteLabelUrlEn: `https://flights.araboair.com/flights/${code}?currency=${currency.toLowerCase()}&locale=en`,
+      partnerSearchUrl: aviasalesPartnerUrl(code, currency),
     },
   };
 }
@@ -452,7 +454,7 @@ async function staysPreview(url: URL, env: Env) {
   if (!c) return json({ enabled: false, error: 'Unknown city code' }, 400);
   const checkIn = q.get('checkIn') || '', checkOut = q.get('checkOut') || '';
   if (!/^\d{4}-\d{2}-\d{2}$/.test(checkIn) || !/^\d{4}-\d{2}-\d{2}$/.test(checkOut) || checkOut <= checkIn) return json({ enabled: false, error: 'Invalid dates' }, 400);
-  const r = await duffelStaysSearch(env, { ...c, checkIn, checkOut, adults: clampInt(q.get('adults'), 2, 1, 6), rooms: clampInt(q.get('rooms'), 1, 1, 3), radiusKm: testHotels ? 2 : 10 });
+  const r = await duffelStaysSearch(env, { ...c, checkIn, checkOut, adults: clampInt(q.get('adults'), 2, 1, 6), rooms: clampInt(q.get('rooms'), 1, 1, 3), radiusKm: testHotels ? 2 : 10, displayCurrency: normCurrency(q.get('currency')) });
   return json({ ...r, location: testHotels ? 'Duffel test hotels location' : q.get('city') });
 }
 
@@ -526,9 +528,12 @@ export default {
       if (p === '/api/travel-ai' && req.method === 'POST') return await travelAi(req, env);
       if (p.startsWith('/api/preview/') || p.startsWith('/api/duffel/') || p === '/api/flights/unified' || p === '/api/price-alert/check') {
         if (!previewEnabled(env)) return json({ error: 'Not found' }, 404);
-        if (p === '/api/preview/config') return json({ preview: true, mode: env.PREVIEW_MODE, duffelToken: duffelTokenState(env), travelpayoutsToken: Boolean(env.TRAVELPAYOUTS_API_TOKEN) });
+        if (p === '/api/preview/config') {
+          const country = (req as any).cf?.country || null;
+          return json({ preview: true, mode: env.PREVIEW_MODE, duffelToken: duffelTokenState(env), travelpayoutsToken: Boolean(env.TRAVELPAYOUTS_API_TOKEN), country, suggestedCurrency: currencyForCountry(country) });
+        }
         if (p === '/api/flights/unified') return json(await unifiedFlightSearch(url, env));
-        if (p.startsWith('/api/duffel/offer/')) return json(await duffelGetOffer(env, decodeURIComponent(p.slice('/api/duffel/offer/'.length))));
+        if (p.startsWith('/api/duffel/offer/')) return json(await duffelGetOffer(env, decodeURIComponent(p.slice('/api/duffel/offer/'.length)), normCurrency(url.searchParams.get('currency'))));
         if (p === '/api/duffel/stays') return await staysPreview(url, env);
         if (p === '/api/price-alert/check') return await priceAlertCheck(url, env);
         if (p === '/api/duffel/selftest') return await duffelSelfTest(url, env);
