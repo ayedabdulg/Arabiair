@@ -270,7 +270,8 @@ async function llm(env: Env, system: string, prompt: string, temperature: number
   if (!env.AI) throw new Error('no ai');
   const out = await env.AI.run(WORKERS_AI_MODEL, {
     messages: [{ role: 'system', content: system }, { role: 'user', content: prompt }],
-    max_tokens: 700, temperature,
+    max_tokens: 2000, temperature,
+    chat_template_kwargs: { enable_thinking: false },
   });
   const text = typeof out === 'string' ? out
     : out?.response ?? out?.choices?.[0]?.message?.content ?? out?.result?.response ?? '';
@@ -354,7 +355,7 @@ async function travelAi(req: Request, env: Env) {
     const text = await llm(env, system, q, 0.5);
     return json({ response: text || fallback.response, tips, links });
   } catch (e) {
-    return json({ ...fallback, note: String((e as any)?.message || e).slice(0, 200) });
+    return json({ ...fallback, note: String((e as any)?.message || e).slice(0, 700) });
   }
 }
 
