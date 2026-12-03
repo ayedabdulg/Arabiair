@@ -275,7 +275,7 @@ async function llm(env: Env, system: string, prompt: string, temperature: number
   const text = typeof out === 'string' ? out
     : out?.response ?? out?.choices?.[0]?.message?.content ?? out?.result?.response ?? '';
   const t = (typeof text === 'string' ? text : Array.isArray(text) ? text.map((c: any) => c?.text ?? '').join('') : '').trim();
-  if (!t) throw new Error('empty ai output: ' + JSON.stringify(out).slice(0, 300));
+  if (!t) throw new Error('empty ai output: ' + JSON.stringify(out?.choices?.[0] ?? out).slice(0, 400));
   return t;
 }
 
