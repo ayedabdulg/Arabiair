@@ -2,7 +2,10 @@
   // Cloudflare Worker for araboair.com: static site from ./dist + API routes in worker/index.ts.
   // Secrets (set in the Cloudflare dashboard → araboaur → Settings → Variables and Secrets):
   //   TRAVELPAYOUTS_API_TOKEN (GEMINI_API_KEY optional). The assistant uses the free Workers AI binding AI.
-  "name": "araboaur",
+  "name": "araboair-dev",
+  // DEV BRANCH ONLY (dev/duffel-test): separate workers.dev Worker, no custom domain.
+  // Must never be merged to main as-is: main deploys the production Worker "araboaur".
+  // DUFFEL_API_TOKEN is a secret on araboair-dev only and must start with duffel_test_.
   "main": "worker/index.ts",
   "compatibility_date": "2026-10-01",
   "assets": {
@@ -12,5 +15,7 @@
     "run_worker_first": ["/api/*", "/go/*"]
   },
   "ai": { "binding": "AI" },
+  "vars": { "PREVIEW_MODE": "duffel-test" },
+  "workers_dev": true,
   "observability": { "enabled": true }
 }

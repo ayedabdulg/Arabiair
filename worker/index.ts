@@ -3,6 +3,7 @@
 // dashboard, never in code): GEMINI_API_KEY, TRAVELPAYOUTS_API_TOKEN.
 import hotelDirectoryRows from '../geonames-hotels.json';
 import { KLOOK_HOTELS, KLOOK_CITIES, KLOOK_CITY_TITLES } from './klook-hotels';
+import { previewEnabled, duffelTokenState, duffelFlightSearch, duffelGetOffer, duffelStaysSearch, type FlightQuery } from './duffel';
 
 interface Env {
   ASSETS: { fetch: (req: Request) => Promise<Response> };
@@ -10,6 +11,9 @@ interface Env {
   TRAVELPAYOUTS_API_TOKEN?: string;
   // Cloudflare Workers AI binding (free daily allocation on the Workers Free plan).
   AI?: { run: (model: string, input: unknown) => Promise<any> };
+  // Preview-only (araboair-dev Worker): Duffel test token + flag. Never set on production.
+  DUFFEL_API_TOKEN?: string;
+  PREVIEW_MODE?: string;
 }
 
 const WORKERS_AI_MODEL = '@cf/google/gemma-4-26b-a4b-it';
@@ -353,13 +357,158 @@ async function travelAi(req: Request, env: Env) {
 - اكتب نصًا عاديًا بدون رموز تنسيق مثل النجوم أو العناوين، واستخدم • للنقاط.
 - لا تكتب روابط في ردك؛ الموقع يضيف روابط البحث والأدلة تحت ردك تلقائيًا.
 - إذا كان السؤال خارج السفر فاعتذر بلطف وأعد الحديث إلى السفر.`;
+  let sys = system;
+  if (previewEnabled(env)) {
+    const facts = await agentFacts(q, env).catch(() => null);
+    if (facts) {
+      sys += `\n- بيانات البحث الفعلية أدناه. أجب منها فقط، واذكر المصدر ووقت جلب السعر. أسعار Travelpayouts مرجعية مؤرشفة. عروض Duffel تجريبية وغير قابلة للحجز، ولا تقدمها كأسعار حقيقية.\n${facts.text}`;
+      links.unshift(facts.link);
+    }
+  }
   try {
-    const text = await llm(env, system, q, 0.5);
+    const text = await llm(env, sys, q, 0.5);
     const clean = text.replace(/\*\*/g, '').replace(/^\s*[*-]\s+/gm, '• ').replace(/^#+\s*/gm, '').trim();
     return json({ response: clean || fallback.response, tips, links });
   } catch (e) {
     return json({ ...fallback, note: String((e as any)?.message || e).slice(0, 700) });
   }
+}
+
+
+// ---------- Preview only (araboair-dev): unified search, Duffel test mode, stays, price alerts ----------
+
+const PREVIEW_AIRPORTS: Array<[string, RegExp, number, number]> = [
+  ['JED', /جد[ةه]|jeddah|\bjed\b/i, 21.54, 39.17], ['RUH', /الرياض|riyadh|\bruh\b/i, 24.71, 46.68],
+  ['DMM', /الدمام|dammam|\bdmm\b/i, 26.43, 50.10], ['MED', /المدين[ةه]|madinah|medina|\bmed\b/i, 24.47, 39.61],
+  ['DXB', /دبي|dubai|\bdxb\b/i, 25.20, 55.27], ['IST', /[إا]سطنبول|istanbul|\bist\b/i, 41.01, 28.98],
+  ['LHR', /لندن|london|\blhr\b|\blon\b/i, 51.507, -0.128], ['CAI', /القاهر[ةه]|cairo|\bcai\b/i, 30.04, 31.24],
+  ['GYD', /باكو|baku|\bgyd\b/i, 40.41, 49.87], ['CMN', /الدار البيضاء|casablanca|\bcmn\b/i, 33.57, -7.59],
+];
+const coordsFor = (code: string) => { const a = PREVIEW_AIRPORTS.find(x => x[0] === code); return a ? { lat: a[2], lng: a[3] } : null; };
+
+function readFlightQuery(url: URL): FlightQuery | { error: string } {
+  const q = url.searchParams;
+  const code = (v: string | null, d: string) => (String(v || d).trim().toUpperCase().match(/^[A-Z]{3}$/)?.[0]) || '';
+  const origin = code(q.get('origin'), 'JED'), destination = code(q.get('destination'), 'RUH');
+  const departureDate = q.get('departureDate') || '', returnDate = q.get('returnDate') || '';
+  const today = new Date().toISOString().slice(0, 10);
+  const valid = (d: string) => /^\d{4}-\d{2}-\d{2}$/.test(d) && !isNaN(Date.parse(d));
+  if (!origin || !destination || origin === destination) return { error: 'Invalid route' };
+  if (!valid(departureDate) || departureDate < today || (returnDate && (!valid(returnDate) || returnDate < departureDate))) return { error: 'Invalid travel dates' };
+  return {
+    origin, destination, departureDate, returnDate: returnDate || undefined,
+    adults: clampInt(q.get('adults'), 1, 1, 9), children: clampInt(q.get('children'), 0, 0, 8), infants: clampInt(q.get('infants'), 0, 0, 4),
+    cabinClass: q.get('cabinClass') || 'economy',
+  };
+}
+
+async function travelpayoutsArchived(fq: FlightQuery, env: Env, currency = 'SAR') {
+  const u = new URL('https://internal/api/travel/search');
+  Object.entries({ origin: fq.origin, destination: fq.destination, departureDate: fq.departureDate, returnDate: fq.returnDate || '', adults: String(fq.adults), children: String(fq.children), infants: String(fq.infants), cabinClass: fq.cabinClass, currency, sort: 'price' })
+    .forEach(([k, v]) => u.searchParams.set(k, v));
+  const started = Date.now();
+  try {
+    const res = await flightSearch(u, env);
+    const body: any = await res.json();
+    return {
+      provider: env.TRAVELPAYOUTS_API_TOKEN ? 'Travelpayouts (Aviasales Data API)' : 'Travelpayouts via legacy backend',
+      ok: res.ok && body?.success !== false, httpStatus: res.status, ms: Date.now() - started,
+      priceType: 'archived_reference', retrievedAt: new Date().toISOString(),
+      note: 'Archived prices from earlier Aviasales searches; final price and availability are confirmed by the partner.',
+      error: body?.success === false ? String(body.error || 'unavailable') : undefined,
+      partnerSearchUrl: body?.partnerSearchUrl || null,
+      flights: (body?.flights || []).map((f: any) => ({ ...f, source: 'travelpayouts_archived', bookable: 'via_partner', currency: f.currency || currency })),
+    };
+  } catch (e: any) {
+    return { provider: 'Travelpayouts', ok: false, httpStatus: 0, ms: Date.now() - started, priceType: 'archived_reference', error: String(e?.message || e).slice(0, 200), flights: [] };
+  }
+}
+
+async function unifiedFlightSearch(url: URL, env: Env) {
+  const fq = readFlightQuery(url);
+  if ('error' in fq) return { success: false, error: fq.error };
+  const code = aviasalesCode({ ...fq, returnDate: fq.returnDate || '' });
+  const [duffel, tp] = await Promise.allSettled([duffelFlightSearch(env, fq), travelpayoutsArchived(fq, env)]);
+  return {
+    success: true,
+    query: fq,
+    retrievedAt: new Date().toISOString(),
+    duffel: duffel.status === 'fulfilled' ? duffel.value : { provider: 'Duffel (Test Mode)', ok: false, httpStatus: 0, error: 'Provider crashed', offers: [] },
+    travelpayouts: tp.status === 'fulfilled' ? tp.value : { provider: 'Travelpayouts', ok: false, httpStatus: 0, error: 'Provider crashed', flights: [] },
+    aviasales: {
+      provider: 'Aviasales White Label (flights.araboair.com)',
+      note: 'Live Aviasales results are not available to the app via API; this link opens the same search on the White Label.',
+      whiteLabelUrlAr: `https://flights.araboair.com/flights/${code}?currency=sar&locale=ar`,
+      whiteLabelUrlEn: `https://flights.araboair.com/flights/${code}?currency=sar&locale=en`,
+      partnerSearchUrl: aviasalesPartnerUrl(code, 'SAR'),
+    },
+  };
+}
+
+async function staysPreview(url: URL, env: Env) {
+  const q = url.searchParams;
+  const testHotels = q.get('testHotels') === '1';
+  const c = testHotels ? { lat: -24.38, lng: -128.32 } : coordsFor(String(q.get('city') || '').toUpperCase());
+  if (!c) return json({ enabled: false, error: 'Unknown city code' }, 400);
+  const checkIn = q.get('checkIn') || '', checkOut = q.get('checkOut') || '';
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(checkIn) || !/^\d{4}-\d{2}-\d{2}$/.test(checkOut) || checkOut <= checkIn) return json({ enabled: false, error: 'Invalid dates' }, 400);
+  const r = await duffelStaysSearch(env, { ...c, checkIn, checkOut, adults: clampInt(q.get('adults'), 2, 1, 6), rooms: clampInt(q.get('rooms'), 1, 1, 3), radiusKm: testHotels ? 2 : 10 });
+  return json({ ...r, location: testHotels ? 'Duffel test hotels location' : q.get('city') });
+}
+
+// Price alerts use only prices a customer can actually follow (Travelpayouts/Aviasales). Duffel test prices are excluded.
+async function priceAlertCheck(url: URL, env: Env) {
+  const fq = readFlightQuery(url);
+  if ('error' in fq) return json({ success: false, error: fq.error }, 400);
+  const threshold = parseFloat(url.searchParams.get('thresholdSar') || '');
+  if (!(threshold > 0)) return json({ success: false, error: 'thresholdSar is required' }, 400);
+  const tp = await travelpayoutsArchived(fq, env, 'SAR');
+  const eligible = (tp.flights || []).filter((f: any) => f.source === 'travelpayouts_archived' && f.currency === 'SAR' && Number.isFinite(f.price));
+  const best = eligible.sort((a: any, b: any) => a.price - b.price)[0] || null;
+  return json({
+    success: true, mode: 'preview_dry_run', notificationsSent: 0,
+    eligibleSource: tp.provider, excluded: ['duffel_test (test-mode prices are never used for customer alerts)'],
+    eligibleCount: eligible.length, providerOk: tp.ok, providerError: tp.error,
+    bestPrice: best ? { price: best.price, currency: 'SAR', airline: best.airline, departureDate: best.departureDate, priceType: 'archived_reference', retrievedAt: tp.retrievedAt } : null,
+    triggered: Boolean(best && best.price <= threshold), thresholdSar: threshold,
+    message: best ? (best.price <= threshold ? 'Would notify (dry run, nothing sent)' : 'Above threshold, no alert') : 'No eligible prices for this route/date',
+  });
+}
+
+async function duffelSelfTest(url: URL, env: Env) {
+  const base = Date.now();
+  const d = (days: number) => new Date(base + days * 86_400_000).toISOString().slice(0, 10);
+  const routes: Array<[string, string, string]> = [['JED', 'RUH', d(30)], ['JED', 'DXB', d(35)], ['JED', 'LHR', d(40)], ['RUH', 'IST', d(45)]];
+  const only = url.searchParams.get('route');
+  const pick = only ? routes.filter(r => `${r[0]}-${r[1]}` === only) : routes;
+  const rows = [];
+  for (const [o, de, date] of pick) {
+    const r = await duffelFlightSearch(env, { origin: o, destination: de, departureDate: date, adults: 1, children: 0, infants: 0, cabinClass: 'economy' });
+    const s = r.offers[0];
+    rows.push({ route: `${o}-${de}`, date, httpStatus: r.httpStatus, requestId: r.requestId, offerRequestId: r.offerRequestId, liveMode: r.liveMode, offers: r.offers.length, rawOffers: r.rawOfferCount, droppedNonTest: r.droppedNonTestOffers, sample: s ? `${s.totalAmount} ${s.currency}${s.sarEstimate != null ? ` (~${s.sarEstimate} SAR)` : ''} — ${s.airline}` : null, error: r.error || null, ms: r.ms });
+  }
+  return json({ tokenState: duffelTokenState(env), ranAt: new Date().toISOString(), rows });
+}
+
+// Grounding for the AI Travel Agent (preview only): find a route in the prompt and search the providers.
+async function agentFacts(q: string, env: Env) {
+  const found: string[] = [];
+  for (const [codeIata, re] of PREVIEW_AIRPORTS) {
+    const m = q.search(re);
+    if (m >= 0 && !found.includes(codeIata)) found.push(codeIata + '@' + m);
+  }
+  if (found.length < 2) return null;
+  const [o, de] = found.sort((a, b) => +a.split('@')[1] - +b.split('@')[1]).map(x => x.split('@')[0]);
+  const date = q.match(/\d{4}-\d{2}-\d{2}/)?.[0] || new Date(Date.now() + 30 * 86_400_000).toISOString().slice(0, 10);
+  const u = new URL(`https://internal/api/flights/unified?origin=${o}&destination=${de}&departureDate=${date}`);
+  const r: any = await unifiedFlightSearch(u, env);
+  if (!r.success) return null;
+  const lines: string[] = [`Route ${o}-${de}, departure ${date}, searched at ${r.retrievedAt}.`];
+  const tp = r.travelpayouts.flights.slice(0, 3);
+  lines.push(tp.length ? `Travelpayouts archived reference prices (not live, confirm with partner): ` + tp.map((f: any) => `${f.airline} ${f.price} ${f.currency} on ${f.departureDate}`).join('; ') : `Travelpayouts: no archived prices (${r.travelpayouts.error || 'none'}).`);
+  const du = r.duffel.offers.slice(0, 3);
+  lines.push(du.length ? `Duffel TEST MODE offers (demo only, NOT bookable, never present as real prices): ` + du.map((f: any) => `${f.airline} ${f.totalAmount} ${f.currency}`).join('; ') : `Duffel test mode: no offers (${r.duffel.error || 'none'}).`);
+  return { text: lines.join('\n'), link: { label: `Aviasales ${o}→${de}`, url: r.aviasales.whiteLabelUrlAr } };
 }
 
 // ---------- Router ----------
@@ -375,6 +524,15 @@ export default {
       if (p === '/api/travel/hotels') return hotelAvailability();
       if (p === '/api/travel/ai-parse' && req.method === 'POST') return (env.GEMINI_API_KEY || env.AI) ? await aiParse(req, env) : await legacyPost(p, req);
       if (p === '/api/travel-ai' && req.method === 'POST') return await travelAi(req, env);
+      if (p.startsWith('/api/preview/') || p.startsWith('/api/duffel/') || p === '/api/flights/unified' || p === '/api/price-alert/check') {
+        if (!previewEnabled(env)) return json({ error: 'Not found' }, 404);
+        if (p === '/api/preview/config') return json({ preview: true, mode: env.PREVIEW_MODE, duffelToken: duffelTokenState(env), travelpayoutsToken: Boolean(env.TRAVELPAYOUTS_API_TOKEN) });
+        if (p === '/api/flights/unified') return json(await unifiedFlightSearch(url, env));
+        if (p.startsWith('/api/duffel/offer/')) return json(await duffelGetOffer(env, decodeURIComponent(p.slice('/api/duffel/offer/'.length))));
+        if (p === '/api/duffel/stays') return await staysPreview(url, env);
+        if (p === '/api/price-alert/check') return await priceAlertCheck(url, env);
+        if (p === '/api/duffel/selftest') return await duffelSelfTest(url, env);
+      }
       if (p.startsWith('/api/')) return json({ error: 'Not found' }, 404);
     } catch {
       return json({ success: false, error: 'Service temporarily unavailable' }, 502);
