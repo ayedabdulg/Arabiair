@@ -11,6 +11,13 @@ export interface PreviewSearchParams {
 const t = (lang: Lang, ar: string, en: string) => (lang === 'ar' ? ar : en);
 const fmtTime = (iso: string | null) => (iso ? iso.slice(11, 16) : '—');
 const fmtDate = (iso: string | null) => (iso ? iso.slice(0, 10) : '—');
+// Absolute instants (expiry, search time) shown in the visitor's own time zone, Gregorian calendar, Latin digits.
+const fmtLocal = (iso: string | null | undefined, lang: Lang) => {
+  if (!iso) return '—';
+  const d = new Date(iso);
+  if (isNaN(d.getTime())) return '—';
+  return d.toLocaleString(lang === 'ar' ? 'ar-SA-u-ca-gregory-nu-latn' : 'en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hour12: lang === 'ar' });
+};
 const fmtDur = (m: number | null, lang: Lang) => (m == null ? '—' : lang === 'ar' ? `${Math.floor(m / 60)} س ${m % 60} د` : `${Math.floor(m / 60)}h ${m % 60}m`);
 const money = (v: number | null | undefined, cur: string | null | undefined) => (v == null || !cur ? '—' : `${Number(v).toLocaleString('en-US', { maximumFractionDigits: 2 })} ${cur}`);
 
@@ -66,7 +73,9 @@ function SourceHeader({ icon, title, note, status, lang }: { icon: string; title
   );
 }
 
-function DuffelOfferCard({ o, lang, onReview }: { o: any; lang: Lang; onReview: () => void }) {
+function DuffelOfferCard({ o, alts = [], lang, onReview }: { o: any; alts?: any[]; lang: Lang; onReview: (offer: any) => void }) {
+  const [open, setOpen] = useState(false);
+  const times = (x: any) => x.slices.map((s: any) => `${fmtTime(s.departingAt)}→${fmtTime(s.arrivingAt)}`).join('  ·  ');
   return (
     <div className="bg-white rounded-2xl border border-amber-200 shadow-sm p-4 flex flex-col gap-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -94,7 +103,7 @@ function DuffelOfferCard({ o, lang, onReview }: { o: any; lang: Lang; onReview: 
         <span>🧳 {bagText(o.slices[0]?.baggage, lang)}</span>
         <span>🔁 {t(lang, 'التغيير', 'Change')}: {conditionText(o.conditions.change, lang)}</span>
         <span>↩️ {t(lang, 'الاسترداد', 'Refund')}: {conditionText(o.conditions.refund, lang)}</span>
-        <span>⏳ {t(lang, 'ينتهي العرض', 'Offer expires')}: <span dir="ltr">{o.expiresAt ? o.expiresAt.replace('T', ' ').slice(0, 16) + ' UTC' : t(lang, 'غير متوفر', 'n/a')}</span></span>
+        <span>⏳ {t(lang, 'ينتهي العرض', 'Offer expires')}: {o.expiresAt ? fmtLocal(o.expiresAt, lang) : t(lang, 'غير متوفر', 'n/a')}</span>
       </div>
       <div className="flex items-end justify-between gap-3 border-t border-slate-100 pt-3">
         <div>
@@ -107,10 +116,29 @@ function DuffelOfferCard({ o, lang, onReview }: { o: any; lang: Lang; onReview: 
             <div className="text-xl font-extrabold text-[#005ab4]" dir="ltr">{money(o.totalAmount, o.currency)}</div>
           )}
         </div>
-        <button onClick={onReview} className="px-4 py-2.5 rounded-xl bg-amber-500 text-white text-xs font-bold hover:bg-amber-600">
+        <button onClick={() => onReview(o)} className="px-4 py-2.5 rounded-xl bg-amber-500 text-white text-xs font-bold hover:bg-amber-600">
           {t(lang, 'مراجعة تجريبية', 'Test review')}
         </button>
       </div>
+      {alts.length > 0 && (
+        <div className="border-t border-slate-100 pt-2">
+          <button onClick={() => setOpen(!open)} className="text-xs font-bold text-[#005ab4] flex items-center gap-1">
+            <span className="material-symbols-outlined text-[16px]">{open ? 'expand_less' : 'expand_more'}</span>
+            {t(lang, alts.length === 1 ? 'موعد آخر بنفس السعر' : alts.length === 2 ? 'موعدان آخران بنفس السعر' : `${alts.length} مواعيد أخرى بنفس السعر`, `${alts.length} more time${alts.length > 1 ? 's' : ''} at the same price`)}
+          </button>
+          {open && (
+            <div className="mt-2 flex flex-col gap-1.5">
+              {alts.map((a: any) => (
+                <div key={a.id} className="flex items-center justify-between gap-2 rounded-lg bg-slate-50 px-3 py-2 text-xs">
+                  <span dir="ltr" className="font-bold">{times(a)}</span>
+                  <span className="text-slate-500 font-mono" dir="ltr">{a.slices.map((s: any) => s.flights.join('/')).join(' · ')}</span>
+                  <button onClick={() => onReview(a)} className="text-amber-700 font-bold">{t(lang, 'مراجعة', 'Review')}</button>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
     </div>
   );
 }
@@ -195,7 +223,7 @@ function CheckoutReview({ offer, lang, currency, onClose }: { offer: any; lang: 
               <div className="text-[11px] text-slate-500 text-end">{localLine(o, lang)}{o.localEstimate && o.localEstimate.currency !== o.currency ? ` · ${o.localEstimate.source}` : ''}</div>
               <div className="text-[11px] text-slate-500">{t(lang, `الدفع والتحصيل يكونان بعملة المزوّد (${o.currency})؛ السعر بعملتك للتوضيح فقط.`, `Charged in the provider currency (${o.currency}); your-currency price is for guidance only.`)}</div>
               <div className="text-[11px] text-slate-500">{t(lang, 'التغيير', 'Change')}: {conditionText(o.conditions.change, lang)} · {t(lang, 'الاسترداد', 'Refund')}: {conditionText(o.conditions.refund, lang)}</div>
-              <div className="text-[11px] text-slate-500">{t(lang, 'ينتهي العرض', 'Expires')}: <span dir="ltr">{o.expiresAt || '—'}</span> · {t(lang, 'آخر تحديث', 'Refreshed')}: <span dir="ltr">{o.retrievedAt?.slice(11, 19)} UTC</span></div>
+              <div className="text-[11px] text-slate-500">{t(lang, 'ينتهي العرض', 'Expires')}: {fmtLocal(o.expiresAt, lang)} · {t(lang, 'آخر تحديث', 'Refreshed')}: {fmtLocal(o.retrievedAt, lang)}</div>
             </div>
             <div className="rounded-xl bg-amber-50 border border-amber-300 p-3 text-xs font-bold text-amber-900 text-center">
               {t(lang, 'توقف المسار هنا: هذا عرض تجريبي. لم يُنشأ أي طلب ولم يُنفّذ أي دفع.', 'The flow stops here: this is a test offer. No order was created and no payment was made.')}
@@ -250,6 +278,16 @@ export function PreviewFlightResults({ params, lang, currency, onClose }: { para
     fetch('/api/flights/unified?' + qs).then(r => r.json()).then(d => { if (alive) setData(d); }).catch(() => alive && setData({ success: false, error: 'network' })).finally(() => alive && setLoading(false));
     return () => { alive = false; };
   }, [qs]);
+  // Group offers like Wego: same airline + same total price = one card with other times inside.
+  const groups = useMemo(() => {
+    const m = new Map<string, any[]>();
+    for (const o of data?.duffel?.offers || []) {
+      const k = `${o.airlineCode || o.airline}|${o.totalAmount}|${o.currency}`;
+      if (!m.has(k)) m.set(k, []);
+      m.get(k)!.push(o);
+    }
+    return [...m.values()];
+  }, [data]);
   const wl = data?.aviasales ? (lang === 'en' ? data.aviasales.whiteLabelUrlEn : data.aviasales.whiteLabelUrlAr) : null;
   const tp = data?.travelpayouts, du = data?.duffel;
   return (
@@ -259,7 +297,7 @@ export function PreviewFlightResults({ params, lang, currency, onClose }: { para
           <h2 className="text-lg font-extrabold" dir="ltr">{params.origin} → {params.destination}</h2>
           <p className="text-xs text-slate-500" dir="ltr">{params.departureDate}{params.returnDate ? ' – ' + params.returnDate : ''} · {params.adults + params.children + params.infants} pax · {params.cabinClass}</p>
           {data?.displayCurrency && <p className="text-[11px] text-slate-500">{t(lang, `العملة المعروضة: ${data.displayCurrency}`, `Display currency: ${data.displayCurrency}`)}{data.duffel?.priceCurrency ? t(lang, ` · عملة Duffel: ${data.duffel.priceCurrency}`, ` · Duffel currency: ${data.duffel.priceCurrency}`) : ''}</p>}
-          {data?.retrievedAt && <p className="text-[11px] text-slate-400">{t(lang, 'وقت البحث', 'Searched at')}: <span dir="ltr">{data.retrievedAt.replace('T', ' ').slice(0, 19)} UTC</span></p>}
+          {data?.retrievedAt && <p className="text-[11px] text-slate-400">{t(lang, 'وقت البحث', 'Searched at')}: {fmtLocal(data.retrievedAt, lang)}</p>}
         </div>
         <div className="flex gap-2">
           {wl && <a href={wl} className="px-3 py-2 rounded-xl bg-[#005ab4] text-white text-xs font-bold">{t(lang, 'نفس البحث على Aviasales', 'Same search on Aviasales')}</a>}
@@ -295,7 +333,7 @@ export function PreviewFlightResults({ params, lang, currency, onClose }: { para
                 note={t(lang, 'عروض من بيئة الاختبار للتحقق التقني فقط — لا يمكن للعميل حجزها.', 'Test-environment offers for technical checks only — customers cannot book them.')}
                 status={{ ok: !!du?.ok, text: du?.ok ? `HTTP ${du.httpStatus} · ${du.offers.length}` : `${du?.httpStatus ? 'HTTP ' + du.httpStatus : ''} ${du?.error || ''}`.trim() }} />
               <div className="grid gap-3 md:grid-cols-2">
-                {du?.offers?.length ? du.offers.slice(0, 12).map((o: any) => <DuffelOfferCard key={o.id} o={o} lang={lang} onReview={() => setReview(o)} />) : (
+                {groups.length ? groups.slice(0, 12).map(g => <DuffelOfferCard key={g[0].id} o={g[0]} alts={g.slice(1)} lang={lang} onReview={setReview} />) : (
                   <div className="rounded-xl bg-white border border-slate-200 p-4 text-xs text-slate-600">{t(lang, 'لا توجد عروض تجريبية.', 'No test offers.')}</div>
                 )}
               </div>
