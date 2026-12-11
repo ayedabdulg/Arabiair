@@ -3,6 +3,7 @@
 // dashboard, never in code): GEMINI_API_KEY, TRAVELPAYOUTS_API_TOKEN.
 import hotelDirectoryRows from '../geonames-hotels.json';
 import { KLOOK_HOTELS, KLOOK_CITIES, KLOOK_CITY_TITLES } from './klook-hotels';
+import { handleMcp } from './mcp';
 
 interface Env {
   ASSETS: { fetch: (req: Request) => Promise<Response> };
@@ -369,6 +370,7 @@ export default {
     const url = new URL(req.url);
     const p = url.pathname;
     try {
+      if (p === '/mcp') return await handleMcp(req, { flights: u => flightSearch(u, env), hotels: hotelDirectory, origin: url.origin });
       if (p === '/go/hotel') return goHotel(url);
       if (p === '/api/travel/search' && req.method === 'GET') return await flightSearch(url, env);
       if (p === '/api/travel/hotel-directory') return hotelDirectory(url);
