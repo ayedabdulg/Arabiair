@@ -1978,11 +1978,18 @@ export default function App() {
                               </div>
                               <div className="space-y-2 max-w-xl mx-auto">
                                 <h4 className="font-bold text-lg text-[#151c27]">
-                                  {language === 'ar' ? (flexibleFlightSearch ? 'لا توجد أسعار مرجعية ضمن 7 أيام من تواريخك' : 'لا توجد أسعار مرجعية لهذه التواريخ') : (flexibleFlightSearch ? 'No reference fares within 7 days of your dates' : 'No reference fares for these dates')}
+                                  {language === 'ar' ? 'شوف الأسعار المباشرة لهذه الرحلة' : 'See live prices for this trip'}
                                 </h4>
                                 <p className="text-xs text-[#414753] leading-relaxed">
-                                  {language === 'ar' ? 'يمكنك التحقق من التوفر والعملة لدى Aviasales.' : 'Check availability and currency directly with Aviasales.'}
+                                  {language === 'ar' ? (flexibleFlightSearch ? 'ما عندنا أسعار محفوظة ضمن 7 أيام من تواريخك.' : 'ما عندنا أسعار محفوظة لهذه التواريخ.') : (flexibleFlightSearch ? 'We have no saved fares within 7 days of your dates.' : 'We have no saved fares for these dates.')}
+                                  {' '}
+                                  {language === 'ar' ? 'اضغط الزر لعرض الرحلات المتاحة وأسعارها الحالية وإكمال الحجز لدى شريكنا Aviasales.' : 'Open the live search to see available flights, current prices and book with our partner Aviasales.'}
                                 </p>
+                                {originAirport.countryEn === 'Saudi Arabia' && destinationAirport.countryEn === 'Saudi Arabia' && (
+                                  <p className="text-xs font-bold text-[#005ab4]">
+                                    {language === 'ar' ? 'رحلة داخلية: قارن بين طيران ناس والسعودية وطيران أديل.' : 'Domestic trip: compare flynas, Saudia and flyadeal.'}
+                                  </p>
+                                )}
                               </div>
 
                               <div className="flex flex-wrap justify-center gap-3 pt-2">
@@ -1997,7 +2004,7 @@ export default function App() {
                                   rel="noopener noreferrer"
                                   className="px-6 py-3 bg-[#005ab4] text-white text-sm font-bold rounded-xl hover:bg-[#00458d] transition-all shadow-md flex items-center gap-2"
                                 >
-                                  <span>البحث لدى Aviasales</span>
+                                  <span>{language === 'ar' ? 'عرض الأسعار المباشرة ✈️' : 'See live prices ✈️'}</span>
                                   <span className="material-symbols-outlined text-[18px]">open_in_new</span>
                                 </a>
                               </div>

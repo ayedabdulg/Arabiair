@@ -85,7 +85,9 @@ async function callFlights(args: any, h: Handlers) {
   }));
   return text({
     route: `${origin}-${destination}`, departure_date: departure, return_date: ret || undefined, currency,
-    note: 'Reference fares for one economy adult from recent searches; confirm the final price on the partner site.',
+    note: fares.length
+      ? 'Reference fares for one economy adult from recent searches; confirm the final price on the partner site.'
+      : 'No saved reference fares for this route and date. This does not mean there are no flights: give the user check_prices_url, which opens a live search with current flights and prices from all airlines on the route.',
     fares, check_prices_url: body.partnerSearchUrl,
   });
 }
