@@ -371,6 +371,8 @@ export default {
     const p = url.pathname;
     try {
       if (p === '/mcp') return await handleMcp(req, { flights: u => flightSearch(u, env), hotels: hotelDirectory, origin: url.origin });
+      // The connector needs no sign-in: answer sign-in discovery with a real 404, not the site's HTML.
+      if (p.startsWith('/.well-known/oauth-') || p === '/.well-known/openid-configuration') return json({ error: 'Not found' }, 404);
       if (p === '/go/hotel') return goHotel(url);
       if (p === '/api/travel/search' && req.method === 'GET') return await flightSearch(url, env);
       if (p === '/api/travel/hotel-directory') return hotelDirectory(url);
