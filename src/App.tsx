@@ -2115,6 +2115,17 @@ export default function App() {
               </div>
             </section>
 
+            {/* Section: Umrah planner (static page) */}
+            <section className="w-full max-w-7xl mx-auto px-5 pt-8">
+              <a href={(language === 'en' ? '/en' : '') + '/umrah/'} className="flex flex-wrap items-center justify-between gap-4 rounded-2xl bg-[#06264d] text-white p-5 shadow-sm hover:shadow-md transition-all">
+                <div>
+                  <h2 className="text-2xl font-bold">{language === 'ar' ? 'رتّب عمرتك' : 'Plan your Umrah'}</h2>
+                  <p className="text-sm text-[#d3e2f8]">{language === 'ar' ? 'رحلتك وفنادق مكة والمدينة بتواريخك في خطة واحدة' : 'Flights and hotels in Makkah and Madinah, on your dates, in one plan'}</p>
+                </div>
+                <span className="rounded-xl bg-white text-[#005ab4] font-bold px-5 py-3">{language === 'ar' ? 'ابدأ الخطة' : 'Start planning'}</span>
+              </a>
+            </section>
+
             {/* Section: Mid-year holiday destinations (links to static hotel guides) */}
             <section className="w-full max-w-7xl mx-auto px-5 pt-8">
               <div className="mb-4">
