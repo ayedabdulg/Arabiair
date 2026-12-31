@@ -3116,6 +3116,10 @@ export default function App() {
           </nav>
           <div className="pt-6 border-t border-[#e2e8f8] flex flex-col md:flex-row items-center justify-between gap-4 text-[#414753] text-xs">
             <p>© AraboAir Travel Intelligence.</p>
+            <p className="flex gap-5">
+              <a href="/terms/" className="text-[#005ab4] hover:underline">{language === 'ar' ? 'شروط الاستخدام' : 'Terms of use'}</a>
+              <a href="/privacy/" className="text-[#005ab4] hover:underline">{language === 'ar' ? 'سياسة الخصوصية' : 'Privacy policy'}</a>
+            </p>
           </div>
         </div>
       </footer>
